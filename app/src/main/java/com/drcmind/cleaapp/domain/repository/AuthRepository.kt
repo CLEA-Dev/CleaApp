@@ -11,5 +11,4 @@ interface AuthRepository {
     suspend fun updateProfile(name: String, email: String): AuthResult<Unit>
     suspend fun updatePassword(currentPassword: String, newPassword: String, newPasswordConfirmation: String): AuthResult<Unit>
     suspend fun isLoggedIn(): Boolean
-    suspend fun getCsrfToken(): String
 }

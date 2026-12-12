@@ -1,0 +1,42 @@
+{
+    "active_cycle": {
+        "id": "01jvfr9z4y6k7x2m3n8p0qw5tc",
+        "user_id": "01jvfr9z4y6k7x2m3n8p0qw5ta",
+        "start_date": "2026-12-01",
+        "end_date": null,
+        "cycle_length": null,
+        "period_length": null,
+        "status": "ACTIVE",
+        "notes": null,
+        "cycle_days": [],
+        "created_at": "2026-12-01T10:00:00.000000Z",
+        "updated_at": "2026-12-01T10:00:00.000000Z"
+    },
+    "predictions": {
+        "id": "01jvfr9z4y6k7x2m3n8p0qw5tg",
+        "user_id": "01jvfr9z4y6k7x2m3n8p0qw5ta",
+        "average_cycle_length": null,
+        "average_period_length": null,
+        "median_cycle_length": null,
+        "luteal_phase_length": 14,
+        "method": null,
+        "cycle_variation": null,
+        "predicted_period_start": null,
+        "predicted_period_end": null,
+        "predicted_ovulation": null,
+        "fertility_start": null,
+        "fertility_end": null,
+        "confidence": 0,
+        "calculated_at": null,
+        "created_at": "2026-12-01T10:00:00.000000Z",
+        "updated_at": "2026-12-01T10:00:00.000000Z"
+    },
+    "statistics": {
+        "completed_cycles_count": 0,
+        "average_cycle_length": null,
+        "average_period_length": null,
+        "median_cycle_length": null,
+        "method": null,
+        "cycle_variation": null
+    }
+}

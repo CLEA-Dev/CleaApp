@@ -3,6 +3,7 @@ package com.drcmind.cleaapp.di
 import android.util.Log
 import com.drcmind.cleaapp.BuildConfig
 import com.drcmind.cleaapp.data.remote.ApiConfig
+import com.drcmind.cleaapp.data.remote.NetworkJson
 import com.drcmind.cleaapp.data.remote.auth.AuthSessionManager
 import com.drcmind.cleaapp.data.remote.auth.BearerAuth
 import com.drcmind.cleaapp.data.remote.auth.TokenProvider
@@ -18,7 +19,6 @@ import io.ktor.client.plugins.logging.Logging
 import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
 import io.ktor.serialization.kotlinx.json.json
-import kotlinx.serialization.json.Json
 import org.koin.dsl.module
 
 val networkModule = module {
@@ -30,11 +30,7 @@ val networkModule = module {
             expectSuccess = false
 
             install(ContentNegotiation) {
-                json(Json {
-                    prettyPrint = true
-                    isLenient = true
-                    ignoreUnknownKeys = true
-                })
+                json(NetworkJson)
             }
 
             install(Logging) {

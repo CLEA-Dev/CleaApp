@@ -14,6 +14,7 @@ class BearerAuthConfig {
 
     /** Routes publiques : elles ne doivent jamais recevoir d'en-tête Authorization. */
     val publicPaths: MutableSet<String> = mutableSetOf(
+        "sanctum/csrf-cookie",
         "sanctum/csrf-token",
         "api/login",
         "api/register"

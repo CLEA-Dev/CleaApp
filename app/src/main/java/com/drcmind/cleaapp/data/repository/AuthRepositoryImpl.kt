@@ -21,13 +21,10 @@ class AuthRepositoryImpl(
     private val dataStore: AuthDataStore
 ) : AuthRepository {
 
-    override suspend fun getCsrfToken(): String = api.getCsrfToken()
-
     override suspend fun login(email: String, password: String): AuthResult<Unit> {
         return try {
-            val csrfToken = api.getCsrfToken()
-            val response = api.login(LoginRequestDto(email, password), csrfToken)
-            
+            val response = api.login(LoginRequestDto(email, password))
+
             if (response.status == HttpStatusCode.OK) {
                 val authResponse = response.body<AuthResponseDto>()
                 if (authResponse.accessToken != null) {
@@ -47,8 +44,7 @@ class AuthRepositoryImpl(
 
     override suspend fun register(name: String, email: String, password: String, passwordConfirmation: String): AuthResult<Unit> {
         return try {
-            val csrfToken = api.getCsrfToken()
-            val response = api.register(RegisterRequestDto(name = name, email = email, password = password, passwordConfirmation = passwordConfirmation), csrfToken)
+            val response = api.register(RegisterRequestDto(name = name, email = email, password = password, passwordConfirmation = passwordConfirmation))
             if (response.status == HttpStatusCode.OK || response.status == HttpStatusCode.Created) {
                 val authResponse = response.body<AuthResponseDto>()
                 if (authResponse.accessToken != null) {
@@ -86,8 +82,7 @@ class AuthRepositoryImpl(
 
     override suspend fun logout(): AuthResult<Unit> {
         return try {
-            val csrfToken = api.getCsrfToken()
-            api.logout(csrfToken)
+            api.logout()
             dataStore.clearToken()
             dataStore.clearUser()
             AuthResult.Success(Unit)
@@ -100,8 +95,7 @@ class AuthRepositoryImpl(
 
     override suspend fun updateProfile(name: String, email: String): AuthResult<Unit> {
         return try {
-            val csrfToken = api.getCsrfToken()
-            val response = api.updateProfile(UpdateProfileRequestDto(name, email), csrfToken)
+            val response = api.updateProfile(UpdateProfileRequestDto(name, email))
             if (response.status == HttpStatusCode.OK) {
                 dataStore.saveUser(name, email)
                 AuthResult.Success(Unit)
@@ -115,8 +109,7 @@ class AuthRepositoryImpl(
 
     override suspend fun updatePassword(currentPassword: String, newPassword: String, newPasswordConfirmation: String): AuthResult<Unit> {
         return try {
-            val csrfToken = api.getCsrfToken()
-            val response = api.updatePassword(UpdatePasswordRequestDto(currentPassword, newPassword, newPasswordConfirmation), csrfToken)
+            val response = api.updatePassword(UpdatePasswordRequestDto(currentPassword, newPassword, newPasswordConfirmation))
             if (response.status == HttpStatusCode.OK) {
                 AuthResult.Success(Unit)
             } else {
@@ -152,7 +145,7 @@ class AuthRepositoryImpl(
             val json = Json.parseToJsonElement(body).jsonObject
             val errorsObject = json["errors"]?.jsonObject ?: json
             val fieldErrors = mutableMapOf<String, List<String>>()
-            
+
             errorsObject.forEach { (key, value) ->
                 if (key != "message") {
                     when (value) {
@@ -161,7 +154,7 @@ class AuthRepositoryImpl(
                     }
                 }
             }
-            
+
             val message = json["message"]?.jsonPrimitive?.content ?: "Données invalides"
             AuthResult.Error(message, fieldErrors)
         } catch (e: Exception) {

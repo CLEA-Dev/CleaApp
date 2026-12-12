@@ -1,0 +1,26 @@
+{
+    "id": "01jvfr9z4y6k7x2m3n8p0qw5td",
+    "cycle_id": "01jvfr9z4y6k7x2m3n8p0qw5tc",
+    "date": "2026-12-01",
+    "flow": "MEDIUM",
+    "pain_level": 4,
+    "mood": "NORMAL",
+    "temperature": 36.6,
+    "weight": null,
+    "medications": null,
+    "notes": null,
+    "symptoms": [
+        {
+            "id": "01jvfr9z4y6k7x2m3n8p0qw5te",
+            "name": "Crampes",
+            "slug": "crampes",
+            "description": "Douleurs abdominales",
+            "icon": "cramp",
+            "is_active": true,
+            "severity": 3,
+            "pivot": { "cycle_day_id": "01jvfr9z4y6k7x2m3n8p0qw5td", "symptom_id": "01jvfr9z4y6k7x2m3n8p0qw5te" }
+        }
+    ],
+    "created_at": "2026-12-01T10:00:00.000000Z",
+    "updated_at": "2026-12-01T10:00:00.000000Z"
+}

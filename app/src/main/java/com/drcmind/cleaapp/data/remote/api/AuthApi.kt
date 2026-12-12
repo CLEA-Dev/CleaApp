@@ -1,106 +1,70 @@
 package com.drcmind.cleaapp.data.remote.api
 
 import com.drcmind.cleaapp.data.remote.ApiConfig
-import com.drcmind.cleaapp.data.remote.dto.*
+import com.drcmind.cleaapp.data.remote.dto.LoginRequestDto
+import com.drcmind.cleaapp.data.remote.dto.RegisterRequestDto
+import com.drcmind.cleaapp.data.remote.dto.UpdatePasswordRequestDto
+import com.drcmind.cleaapp.data.remote.dto.UpdateProfileRequestDto
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
-import io.ktor.client.request.*
+import io.ktor.client.request.patch
+import io.ktor.client.request.post
+import io.ktor.client.request.put
+import io.ktor.client.request.get
+import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
-import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpStatusCode
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Authentification et gestion de compte.
  *
- * Plus aucun en-tête Authorization n'est posé ici : le plugin
+ * L'API est utilisée en mode **Bearer token** (Sanctum) : aucun CSRF n'est
+ * nécessaire sur les routes `api/` (le CSRF ne concerne que l'auth par
+ * cookie). L'ancien appel `/sanctum/csrf-token` n'existe d'ailleurs pas côté
+ * Laravel et est supprimé (#4).
+ *
+ * Plus aucun en-tête `Authorization` n'est posé ici : le plugin
  * [com.drcmind.cleaapp.data.remote.auth.BearerAuth] l'ajoute à tous les appels
- * protégés (source unique de vérité, pas de duplication).
+ * protégés (source unique de vérité).
  */
 class AuthApi(private val client: HttpClient) {
 
     private val baseUrl = ApiConfig.BASE_URL
 
-    /**
-     * Récupère le token CSRF.
-     * Aligné strictement sur le document : GET /sanctum/csrf-token (SANS /api)
-     */
-    suspend fun getCsrfToken(): String {
-        return try {
-            val response = client.get("$baseUrl/sanctum/csrf-token") {
-                header(HttpHeaders.Accept, "application/json")
-            }
-            if (response.status == HttpStatusCode.OK || response.status == HttpStatusCode.NoContent) {
-                val body = response.bodyAsText().trim()
-                if (body.startsWith("{")) {
-                    val json = Json.parseToJsonElement(body).jsonObject
-                    json["token"]?.jsonPrimitive?.content ?: json["csrf-token"]?.jsonPrimitive?.content ?: ""
-                } else if (body.startsWith("<!DOCTYPE")) "" else body
-            } else ""
-        } catch (e: Exception) { "" }
-    }
-
-    suspend fun login(request: LoginRequestDto, csrfToken: String): HttpResponse {
+    suspend fun login(request: LoginRequestDto): HttpResponse {
         return client.post("$baseUrl/api/login") {
-            header(HttpHeaders.Accept, "application/json")
-            if (csrfToken.isNotEmpty() && !csrfToken.contains("{")) {
-                header("X-XSRF-TOKEN", csrfToken)
-            }
             contentType(ContentType.Application.Json)
             setBody(request)
         }
     }
 
-    suspend fun register(request: RegisterRequestDto, csrfToken: String): HttpResponse {
+    suspend fun register(request: RegisterRequestDto): HttpResponse {
         return client.post("$baseUrl/api/register") {
-            header(HttpHeaders.Accept, "application/json")
-            if (csrfToken.isNotEmpty() && !csrfToken.contains("{")) {
-                header("X-XSRF-TOKEN", csrfToken)
-            }
             contentType(ContentType.Application.Json)
             setBody(request)
         }
     }
 
     suspend fun getUser(): HttpResponse {
-        return client.get("$baseUrl/api/user") {
-            header(HttpHeaders.Accept, "application/json")
-        }
+        return client.get("$baseUrl/api/user")
     }
 
-    suspend fun updateProfile(request: UpdateProfileRequestDto, csrfToken: String): HttpResponse {
+    suspend fun updateProfile(request: UpdateProfileRequestDto): HttpResponse {
         return client.patch("$baseUrl/api/user") {
-            header(HttpHeaders.Accept, "application/json")
-            if (csrfToken.isNotEmpty() && !csrfToken.contains("{")) {
-                header("X-XSRF-TOKEN", csrfToken)
-            }
             contentType(ContentType.Application.Json)
             setBody(request)
         }
     }
 
-    suspend fun updatePassword(request: UpdatePasswordRequestDto, csrfToken: String): HttpResponse {
-        return client.patch("$baseUrl/api/user/password") {
-            header(HttpHeaders.Accept, "application/json")
-            if (csrfToken.isNotEmpty() && !csrfToken.contains("{")) {
-                header("X-XSRF-TOKEN", csrfToken)
-            }
+    /** `PUT /api/user/password` — le back-end expose PUT, pas PATCH (405 sinon). */
+    suspend fun updatePassword(request: UpdatePasswordRequestDto): HttpResponse {
+        return client.put("$baseUrl/api/user/password") {
             contentType(ContentType.Application.Json)
             setBody(request)
         }
     }
 
-    suspend fun logout(csrfToken: String): HttpResponse {
-        return client.post("$baseUrl/api/logout") {
-            header(HttpHeaders.Accept, "application/json")
-            if (csrfToken.isNotEmpty() && !csrfToken.contains("{")) {
-                header("X-XSRF-TOKEN", csrfToken)
-            }
-        }
+    suspend fun logout(): HttpResponse {
+        return client.post("$baseUrl/api/logout")
     }
 }

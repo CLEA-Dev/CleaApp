@@ -83,7 +83,8 @@ data class MenstrualDashboard(
 
 fun MenstrualDashboard.getPhaseName(): String {
     val day = activeCycle?.getCurrentDay() ?: return "Analyse en cours"
-    val periodLength = stats.averagePeriodLength
+    // Sans cycle complété, la moyenne est nulle côté API : on garde un repli lisible.
+    val periodLength = stats.averagePeriodLength.takeIf { it > 0 } ?: 5
     val ovulationDay = predictions?.predictedOvulation?.let { predOvulation ->
         try {
             val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())

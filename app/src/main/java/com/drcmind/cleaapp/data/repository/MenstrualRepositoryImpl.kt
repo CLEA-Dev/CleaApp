@@ -5,6 +5,8 @@ import com.drcmind.cleaapp.data.mapper.toDomain
 import com.drcmind.cleaapp.data.mapper.toEntity
 import com.drcmind.cleaapp.data.model.CycleStatus
 import com.drcmind.cleaapp.data.remote.api.MenstrualApiService
+import com.drcmind.cleaapp.data.remote.dto.CycleDayRequestDto
+import com.drcmind.cleaapp.data.remote.dto.UpdateCycleRequestDto
 import com.drcmind.cleaapp.domain.model.*
 import com.drcmind.cleaapp.domain.repository.MenstrualRepository
 
@@ -43,15 +45,14 @@ class MenstrualRepositoryImpl(
     }
 
     override suspend fun updateCycle(id: String, startDate: String?, endDate: String?, cycleLength: Int?, periodLength: Int?, status: String?, notes: String?): Result<MenstrualCycle> = try {
-        val params = mutableMapOf<String, String?>().apply {
-            startDate?.let { put("start_date", it) }
-            endDate?.let { put("end_date", it) }
-            cycleLength?.let { put("cycle_length", it.toString()) }
-            periodLength?.let { put("period_length", it.toString()) }
-            status?.let { put("status", it) }
-            notes?.let { put("notes", it) }
-        }
-        val updated = api.updateCycle(id, params)
+        val updated = api.updateCycle(id, UpdateCycleRequestDto(
+            startDate = startDate,
+            endDate = endDate,
+            cycleLength = cycleLength,
+            periodLength = periodLength,
+            status = status,
+            notes = notes
+        ))
         dao.insertCycle(updated.toEntity())
         Result.success(updated.toDomain())
     } catch (e: Exception) {
@@ -83,18 +84,17 @@ class MenstrualRepositoryImpl(
     }
 
     override suspend fun addCycleDay(cycleId: String, date: String, flow: String, painLevel: Int?, mood: String?, temperature: Float?, weight: Float?, medications: String?, notes: String?, symptomIds: List<String>?): Result<CycleDay> = try {
-        val params = mutableMapOf<String, Any?>().apply {
-            put("date", date)
-            put("flow", flow)
-            painLevel?.let { put("pain_level", it) }
-            mood?.let { put("mood", it) }
-            temperature?.let { put("temperature", it) }
-            weight?.let { put("weight", it) }
-            medications?.let { put("medications", it) }
-            notes?.let { put("notes", it) }
-            symptomIds?.let { put("symptom_ids", it) }
-        }
-        val day = api.addCycleDay(cycleId, params)
+        val day = api.addCycleDay(cycleId, CycleDayRequestDto(
+            date = date,
+            flow = flow,
+            painLevel = painLevel,
+            mood = mood,
+            temperature = temperature,
+            weight = weight,
+            medications = medications,
+            notes = notes,
+            symptomIds = symptomIds
+        ))
         dao.insertDay(day.toEntity())
         Result.success(day.toDomain())
     } catch (e: Exception) {
@@ -102,16 +102,15 @@ class MenstrualRepositoryImpl(
     }
 
     override suspend fun updateCycleDay(cycleId: String, dayId: String, flow: String?, painLevel: Int?, mood: String?, temperature: Float?, weight: Float?, medications: String?, notes: String?): Result<CycleDay> = try {
-        val params = mutableMapOf<String, Any?>().apply {
-            flow?.let { put("flow", it) }
-            painLevel?.let { put("pain_level", it) }
-            mood?.let { put("mood", it) }
-            temperature?.let { put("temperature", it) }
-            weight?.let { put("weight", it) }
-            medications?.let { put("medications", it) }
-            notes?.let { put("notes", it) }
-        }
-        val updated = api.updateCycleDay(cycleId, dayId, params)
+        val updated = api.updateCycleDay(cycleId, dayId, CycleDayRequestDto(
+            flow = flow,
+            painLevel = painLevel,
+            mood = mood,
+            temperature = temperature,
+            weight = weight,
+            medications = medications,
+            notes = notes
+        ))
         dao.insertDay(updated.toEntity())
         Result.success(updated.toDomain())
     } catch (e: Exception) {
@@ -127,8 +126,7 @@ class MenstrualRepositoryImpl(
     }
 
     override suspend fun attachSymptomsToDay(cycleId: String, dayId: String, symptoms: List<Pair<String, Int>>): Result<Unit> = try {
-        val params = symptoms.map { mapOf("id" to it.first, "severity" to it.second) }
-        api.attachSymptomsToDay(cycleId, dayId, params)
+        api.attachSymptomsToDay(cycleId, dayId, symptoms)
         Result.success(Unit)
     } catch (e: Exception) {
         Result.failure(e)
@@ -143,7 +141,9 @@ class MenstrualRepositoryImpl(
     }
 
     override suspend fun getPredictions(): Result<Prediction> = try {
-        Result.success(api.getPredictions().toDomain())
+        api.getPredictions().toDomain()
+            ?.let { Result.success(it) }
+            ?: Result.failure(IllegalStateException("Prédictions incomplètes"))
     } catch (e: Exception) {
         Result.failure(e)
     }
