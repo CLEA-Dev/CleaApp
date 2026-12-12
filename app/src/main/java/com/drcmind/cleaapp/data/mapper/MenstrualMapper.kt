@@ -46,26 +46,38 @@ fun SymptomDto.toDomain(): Symptom {
     )
 }
 
-fun PredictionDto.toDomain(): Prediction {
+/**
+ * Convertit une prédiction API, ou `null` si elle n'est pas exploitable.
+ *
+ * Le back-end peut renvoyer un objet `predictions` dont les dates sont `null`
+ * (prédiction vide persistée après suppression du dernier cycle). Dans ce cas
+ * l'UI doit se comporter comme « pas de prédiction » plutôt que d'afficher une
+ * date vide.
+ */
+fun PredictionDto.toDomain(): Prediction? {
+    val periodStart = predictedPeriodStart ?: return null
+    val periodEnd = predictedPeriodEnd ?: return null
+    val ovulation = predictedOvulation ?: return null
     return Prediction(
-        averageCycleLength = averageCycleLength,
-        averagePeriodLength = averagePeriodLength,
-        cycleVariation = cycleVariation,
-        predictedPeriodStart = predictedPeriodStart,
-        predictedPeriodEnd = predictedPeriodEnd,
-        predictedOvulation = predictedOvulation,
-        fertilityStart = fertilityStart,
-        fertilityEnd = fertilityEnd,
-        confidence = confidence
+        averageCycleLength = averageCycleLength ?: 0,
+        averagePeriodLength = averagePeriodLength ?: 0,
+        cycleVariation = cycleVariation ?: 0,
+        predictedPeriodStart = periodStart,
+        predictedPeriodEnd = periodEnd,
+        predictedOvulation = ovulation,
+        fertilityStart = fertilityStart ?: "",
+        fertilityEnd = fertilityEnd ?: "",
+        confidence = confidence ?: 0f
     )
 }
 
 fun StatisticsDto.toDomain(): MenstrualStats {
     return MenstrualStats(
         completedCyclesCount = completedCyclesCount,
-        averageCycleLength = averageCycleLength,
-        averagePeriodLength = averagePeriodLength,
-        cycleVariation = cycleVariation
+        // Moyennes nullables pour un compte sans cycle complété (#4).
+        averageCycleLength = averageCycleLength ?: 0,
+        averagePeriodLength = averagePeriodLength ?: 0,
+        cycleVariation = cycleVariation ?: 0
     )
 }
 
@@ -73,7 +85,7 @@ fun DashboardDto.toDomain(): MenstrualDashboard {
     return MenstrualDashboard(
         activeCycle = activeCycle?.toDomain(),
         predictions = predictions?.toDomain(),
-        stats = statistics.toDomain()
+        stats = statistics?.toDomain() ?: MenstrualStats(0, 0, 0, 0)
     )
 }
 

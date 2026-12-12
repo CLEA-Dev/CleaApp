@@ -68,7 +68,7 @@ class MenstrualMapperTest {
             date = "2026-08-01",
             flow = FlowLevel.HEAVY,
             painLevel = 3,
-            mood = Mood.NEUTRAL,
+            mood = Mood.NORMAL,
             temperature = 36.6f,
             weight = 60.5f,
             medications = "paracetamol",
@@ -80,7 +80,7 @@ class MenstrualMapperTest {
 
         assertEquals("d1", domain.id)
         assertEquals("HEAVY", domain.flow)
-        assertEquals("NEUTRAL", domain.mood)
+        assertEquals("NORMAL", domain.mood)
         assertEquals(36.6f, domain.temperature)
         assertEquals(60.5f, domain.weight)
         assertEquals("paracetamol", domain.medications)
@@ -162,10 +162,10 @@ class MenstrualMapperTest {
             predictedOvulation = "2026-08-14",
             fertilityStart = "2026-08-10",
             fertilityEnd = "2026-08-16",
-            confidence = 0.85f
+            confidence = 85f
         )
 
-        val domain = dto.toDomain()
+        val domain = dto.toDomain()!!
 
         assertEquals(28, domain.averageCycleLength)
         assertEquals(5, domain.averagePeriodLength)
@@ -175,7 +175,55 @@ class MenstrualMapperTest {
         assertEquals("2026-08-14", domain.predictedOvulation)
         assertEquals("2026-08-10", domain.fertilityStart)
         assertEquals("2026-08-16", domain.fertilityEnd)
-        assertEquals(0.85f, domain.confidence)
+        assertEquals(85f, domain.confidence)
+    }
+
+    @Test
+    fun predictionDto_toDomain_returnsNullWhenDatesAreMissing() {
+        val dto = PredictionDto(
+            averageCycleLength = null,
+            averagePeriodLength = null,
+            cycleVariation = null,
+            predictedPeriodStart = null,
+            predictedPeriodEnd = null,
+            predictedOvulation = null,
+            fertilityStart = null,
+            fertilityEnd = null,
+            confidence = 0f
+        )
+
+        assertNull(dto.toDomain())
+    }
+
+    @Test
+    fun statisticsDto_toDomain_usesZeroForNullableAverages() {
+        val dto = StatisticsDto(
+            completedCyclesCount = 0,
+            averageCycleLength = null,
+            averagePeriodLength = null,
+            cycleVariation = null
+        )
+
+        val domain = dto.toDomain()
+
+        assertEquals(0, domain.completedCyclesCount)
+        assertEquals(0, domain.averageCycleLength)
+        assertEquals(0, domain.averagePeriodLength)
+        assertEquals(0, domain.cycleVariation)
+    }
+
+    @Test
+    fun dashboardDto_toDomain_withoutStatisticsFallsBackToEmptyStats() {
+        val dto = DashboardDto(
+            activeCycle = null,
+            predictions = null,
+            statistics = null
+        )
+
+        val domain = dto.toDomain()
+
+        assertEquals(0, domain.stats.completedCyclesCount)
+        assertEquals(0, domain.stats.averageCycleLength)
     }
 
     @Test

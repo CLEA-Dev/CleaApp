@@ -1,0 +1,12 @@
+{
+    "active_cycle": null,
+    "predictions": null,
+    "statistics": {
+        "completed_cycles_count": 0,
+        "average_cycle_length": null,
+        "average_period_length": null,
+        "median_cycle_length": null,
+        "method": null,
+        "cycle_variation": null
+    }
+}

@@ -14,48 +14,52 @@ class MenstrualApiService(private val client: HttpClient) {
 
     suspend fun createCycle(startDate: String, notes: String?): CycleDto = client.post("api/cycles") {
         contentType(ContentType.Application.Json)
-        setBody(mapOf("start_date" to startDate, "notes" to notes))
+        setBody(CreateCycleRequestDto(startDate = startDate, notes = notes))
     }.body()
 
     suspend fun getCycle(id: String): CycleDto = client.get("api/cycles/$id").body()
 
-    suspend fun updateCycle(id: String, params: Map<String, String?>): CycleDto = client.put("api/cycles/$id") {
+    suspend fun updateCycle(id: String, request: UpdateCycleRequestDto): CycleDto = client.put("api/cycles/$id") {
         contentType(ContentType.Application.Json)
-        setBody(params)
+        setBody(request)
     }.body()
 
     suspend fun deleteCycle(id: String): HttpResponse = client.delete("api/cycles/$id")
 
-    suspend fun completeCycle(id: String, endDate: String, cycleLength: Int, periodLength: Int): CycleDto = 
+    /** Envoie des entiers (et non des chaînes) pour `cycle_length` / `period_length`. */
+    suspend fun completeCycle(id: String, endDate: String, cycleLength: Int, periodLength: Int): CycleDto =
         client.post("api/cycles/$id/complete") {
             contentType(ContentType.Application.Json)
-            setBody(mapOf(
-                "end_date" to endDate,
-                "cycle_length" to cycleLength.toString(),
-                "period_length" to periodLength.toString()
+            setBody(CompleteCycleRequestDto(
+                endDate = endDate,
+                cycleLength = cycleLength,
+                periodLength = periodLength
             ))
         }.body()
 
     // --- Cycle Days ---
     suspend fun getCycleDays(cycleId: String): List<CycleDayDto> = client.get("api/cycles/$cycleId/days").body()
 
-    suspend fun addCycleDay(cycleId: String, params: Map<String, Any?>): CycleDayDto = client.post("api/cycles/$cycleId/days") {
-        contentType(ContentType.Application.Json)
-        setBody(params)
-    }.body()
+    suspend fun addCycleDay(cycleId: String, request: CycleDayRequestDto): CycleDayDto =
+        client.post("api/cycles/$cycleId/days") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }.body()
 
-    suspend fun updateCycleDay(cycleId: String, dayId: String, params: Map<String, Any?>): CycleDayDto = 
+    suspend fun updateCycleDay(cycleId: String, dayId: String, request: CycleDayRequestDto): CycleDayDto =
         client.put("api/cycles/$cycleId/days/$dayId") {
             contentType(ContentType.Application.Json)
-            setBody(params)
+            setBody(request)
         }.body()
 
     suspend fun deleteCycleDay(cycleId: String, dayId: String): HttpResponse = client.delete("api/cycles/$cycleId/days/$dayId")
 
-    suspend fun attachSymptomsToDay(cycleId: String, dayId: String, symptoms: List<Map<String, Any>>): HttpResponse =
+    suspend fun attachSymptomsToDay(cycleId: String, dayId: String, symptoms: List<Pair<String, Int>>): HttpResponse =
         client.post("api/cycles/$cycleId/days/$dayId/symptoms") {
             contentType(ContentType.Application.Json)
-            setBody(mapOf("symptoms" to symptoms))
+            setBody(AttachSymptomsRequestDto(
+                symptoms = symptoms.map { SymptomSeverityDto(id = it.first, severity = it.second) }
+            ))
         }
 
     // --- Symptoms ---

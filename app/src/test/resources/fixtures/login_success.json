@@ -1,0 +1,14 @@
+{
+    "message": "Vous êtes connecté !",
+    "access_token": "1|vlYETRUEXpamiog6RV1zVjnGGWLRa37x7AKgTYTx6c7a8ab7",
+    "token_type": "Bearer",
+    "user": {
+        "id": "01kvf7yuhnj31m6t6wk0swztj5",
+        "name": "Hermes Oliho",
+        "email": "hermesoliho@clea.com",
+        "email_verified_at": "2026-06-19T06:09:17.000000Z",
+        "created_at": "2026-06-19T06:09:17.000000Z",
+        "updated_at": "2026-06-19T06:09:17.000000Z",
+        "role": "admin"
+    }
+}

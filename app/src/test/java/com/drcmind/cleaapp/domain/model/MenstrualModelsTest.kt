@@ -29,7 +29,7 @@ class MenstrualModelsTest {
         predictedOvulation = predictedOvulation,
         fertilityStart = fertilityStart,
         fertilityEnd = fertilityEnd,
-        confidence = 0.8f
+        confidence = 80f
     )
 
     private fun dashboard(
@@ -125,7 +125,7 @@ class MenstrualModelsTest {
             predictedOvulation = "2026-08-14",
             fertilityStart = "not-a-date",
             fertilityEnd = "2026-08-12",
-            confidence = 0.8f
+            confidence = 80f
         )
         assertEquals(emptyList<String>(), prediction.getFertilityRange())
     }

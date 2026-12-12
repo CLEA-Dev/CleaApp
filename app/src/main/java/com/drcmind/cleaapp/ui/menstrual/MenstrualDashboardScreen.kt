@@ -202,7 +202,9 @@ fun MenstrualDashboardScreen(
                     } else {
                         item {
                             val currentDay = dashboard.activeCycle.getCurrentDay()
-                            val totalDays = dashboard.stats.averageCycleLength
+                            val totalDays = dashboard.stats.averageCycleLength.takeIf { it > 0 }
+                                ?: dashboard.activeCycle.cycleLength
+                                ?: 28
                             val phase = dashboard.getPhaseName()
                             
                             CycleStatusCard(

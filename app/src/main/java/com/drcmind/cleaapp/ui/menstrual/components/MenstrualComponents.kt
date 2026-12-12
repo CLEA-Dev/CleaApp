@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 
 @Composable
 fun CycleStatusCard(
@@ -83,7 +84,7 @@ fun PredictionBanner(
                 confidence?.let { conf ->
                     // Typographie française : espace insécable avant les deux-points
                     Text(
-                        text = "Fiabilité\u00A0: ${(conf * 100).toInt()}%",
+                        text = "Fiabilité\u00A0: ${conf.roundToInt()}%",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFF7B5E00).copy(alpha = 0.7f),
                         modifier = Modifier.padding(top = 4.dp)
