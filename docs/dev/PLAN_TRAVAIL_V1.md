@@ -1,7 +1,9 @@
 # Plan de travail — CleaApp V1.0
 
-> Base : `main` @ `60ec142` (audit mobile V1, 32 %) · 28 issues ouvertes sur `CLEA-Dev/CleaApp` · 12/12/2026
+> Base : `main` @ `a62fe72` (audit mobile V1, 32 %) · 28 issues ouvertes sur `CLEA-Dev/CleaApp` · 12/12/2026
 > Ce document est le plan de référence : une issue = une branche = une PR = une validation GitHub.
+>
+> **Périmètre** : uniquement l'app Android. Le back-end Laravel est développé et déployé par une autre personne ; on ne touche à aucun fichier de `clea-backend`.
 
 ---
 
@@ -23,14 +25,14 @@
 
 | # | Blocage | Preuve | Impact |
 |---|---|---|---|
-| **B1** | **API déployée partiellement accessible** | `https://clea.hercialabs.com/` répond 200 (Laravel), mais **toutes** les routes `/api/*`, `/sanctum/*`, `/up` renvoient un **404 nginx**. Diagnostic : `https://clea.hercialabs.com/index.php/api/user` renvoie bien `401 {"message":"Unauthenticated."}` → **le back-end fonctionne, c'est la réécriture nginx qui manque** (`try_files $uri $uri/ /index.php?$query_string;`). Second problème : certificat **auto-signé** (`issuer = subject = *.clea.hercialabs.com`), donc Android refusera le TLS même après correction nginx. | Deux corrections côté serveur (dev back-end) : réécriture nginx + certificat de confiance. En attendant : back-end local (S0.3). Aucun impact sur le code mobile. |
-| **B2** | Back-end local non prêt | `clea-backend` : pas de `vendor/`, pas de `.env`, PostgreSQL absent de la machine | On ne peut pas lancer l'API en local sans `composer install` + choix de base |
+| **B1** | **API déployée partiellement accessible** (hors périmètre) | `https://clea.hercialabs.com/` répond 200 (Laravel), mais **toutes** les routes `/api/*`, `/sanctum/*`, `/up` renvoient un **404 nginx**. Diagnostic : `https://clea.hercialabs.com/index.php/api/user` renvoie bien `401 {"message":"Unauthenticated."}` → **le back-end fonctionne, c'est la réécriture nginx qui manque** (`try_files $uri $uri/ /index.php?$query_string;`). Second problème : certificat **auto-signé** (`issuer = subject = *.clea.hercialabs.com`), donc Android refusera le TLS même après correction nginx. | À transmettre au dev back-end (2 corrections serveur : réécriture nginx + certificat de confiance). **Aucun impact sur le code mobile** : on teste avec MockEngine/MockWebServer, et le test de bout en bout se fera dès que l'API répondra en HTTPS valide. |
+| **B2** | Back-end local non utilisé | Décision : le back-end est géré par une autre personne (API déjà déployée). On n'installe pas Laravel en local. | Les tests mobile se font sans serveur local : `MockEngine` (unitaires) + `MockWebServer` (instrumentés). |
 | **B3** | Build validé, réseau sensible | 1er `assembleDebug` : **7 min 30 s** (dont téléchargements), rebuild incrémental **~70 s**, APK debug **23,2 Mo**. Un échec DNS transitoire a été observé puis résolu. | La boucle code → appareil reste rapide ; relancer le build en cas d'erreur réseau passagère |
 | **B4** | Aucune CI, très peu de tests | Pas de `.github/`, 2 tests unitaires | Pas de garde-fou automatique : les tests se font à la main sur l'appareil |
-| **B5** | Deux design systems concurrents | `ui/theme/Color.kt` = orange/teal/lime ; maquettes Stitch = wine/sage/terracotta, police **Plus Jakarta Sans non embarquée** (`Type.kt` → `FontFamily.Default`) | Décision à prendre avant #33/#37 (et pour toute nouvelle UI) |
-| **B6** | Pas d'écriture GitHub automatisée | `gh` absent, aucun token ; credentials Git OK (le `push --dry-run` atteint GitHub) | Je peux pousser des branches, mais **toi** ouvres/merges les PR (ou on installe `gh`) |
+| **B5** | Deux design systems concurrents | ~~`ui/theme/Color.kt` = orange/teal/lime ; maquettes Stitch = wine/sage/terracotta~~ → **tranché : palette Stitch**, mergée (#41). Reste à embarquer **Plus Jakarta Sans** (`Type.kt` → `FontFamily.Default`) | Police à faire avec #33 |
+| **B6** | ~~Pas d'écriture GitHub automatisée~~ → **levé** | `gh` **2.107.0** installé (`%LOCALAPPDATA%\gh-cli`) et authentifié avec le token Git existant (scopes `gist`, `repo`, `workflow`, droits `push`/`triage` sur le repo) | Je crée, merge et vérifie les PR moi-même ; tu gardes la validation visuelle |
 
-> **B1 est le point le plus important** : l'audit suppose un back-end fonctionnel. Aujourd'hui, l'app ne peut pas dépasser l'écran de connexion en production — non pas à cause du code mobile, mais du déploiement. Bonne nouvelle : le back-end répond correctement via `/index.php/…`, donc la sortie de crise est côté serveur (réécriture nginx + certificat), pas dans l'app. En parallèle, le back-end local (S0.3) nous rend autonomes dès demain.
+> **B1 est hors de notre périmètre** : l'app ne peut pas dépasser l'écran de connexion en production tant que le déploiement n'est pas corrigé (nginx + certificat), **mais** ce n'est pas un défaut du code mobile. On avance donc avec des tests locaux sans serveur (MockEngine / MockWebServer) et on réserve la validation bout-en-bout au moment où l'API sera joignable en HTTPS valide. Message à transmettre au dev back-end : `try_files $uri $uri/ /index.php?$query_string;` + certificat non auto-signé.
 
 ### 1.3 Ce que je peux vérifier moi-même sur l'appareil
 
@@ -105,14 +107,15 @@ Ta validation visuelle reste la dernière étape (je te dis exactement quoi rega
 
 Je peux relire l'état via l'API GitHub publique : issue fermée, PR mergée, commit présent sur `main`. Je te confirme « #n validée » et on enchaîne.
 
-### 2.5 Automatisation (optionnelle, recommandée)
+### 2.5 Automatisation GitHub — **en place**
 
 ```powershell
-winget install --id GitHub.cli
-gh auth login          # device flow, scope repo
+# installé : C:\Users\user\AppData\Local\gh-cli\bin\gh.exe  (v2.107.0)
+$env:GH_TOKEN = (git credential fill → password)   # token Git existant, scopes repo/workflow
+gh pr create … · gh pr merge … --squash --delete-branch · gh issue view …
 ```
 
-Ensuite je peux créer les PR, commenter, ajouter les labels, fermer les issues et vérifier les merges. Sans `gh`, je pousse la branche et tu fais 3 clics.
+Vérifié : `gh auth status` OK, `repos/CLEA-Dev/CleaApp.permissions` = `push: true`, `triage: true`. Je crée donc les PR, je les merge en squash (ce qui ferme l'issue via `Closes #n`) et je vérifie l'état final. Le token Git n'est jamais écrit dans un fichier du repo.
 
 ---
 
@@ -122,7 +125,7 @@ Effort indicatif = celui de l'audit, hors imprévus et hors dépendances back-en
 
 | Vague | Contenu | Issues | Effort |
 |---|---|---|---|
-| **S0** | Socle : build, back-end local, comptes de test, CI minimale, décision design | — | ~ 3 j |
+| **S0** | Socle : build, stratégie de test sans back-end, CI minimale, design | — | ~ 2 j (réduit) |
 | **V1** | Auth & contrats | #2 → #4 → #15 → #13 | ~ 7 j |
 | **V2** | Données locales & offline (lecture) | #3 → #14 → #31 → #11 | ~ 10 j |
 | **V3** | Offline (écriture), dashboard, notifications | #6 → #23 → #30 → #7 | ~ 16 j |
@@ -143,16 +146,16 @@ S0 ──► #2 ──► #4 ──► #15 ──► #13
 
 ---
 
-## 4. Sprint 0 — Socle (à faire avant toute issue)
+## 4. Sprint 0 — Socle
 
-| Tâche | Détail | Sortie |
+| Tâche | Détail | Statut |
 |---|---|---|
-| **S0.1** Synchronisation | `git pull --ff-only` (local en retard de `60ec142`), supprimer `.idea/` du suivi (voir #36) | `main` propre |
-| **S0.2** Build & script | Valider `gradlew :app:assembleDebug` puis `:app:installDebug` ; script `scripts/dev.ps1` (build + install + lancement + logcat) | Boucle de lancement en 1 commande |
-| **S0.3** Back-end de test | `composer install` ; `.env` sur **SQLite** (pas de PostgreSQL sur la machine) ; `key:generate` ; `migrate --seed` ; `artisan serve --port=8000` ; `adb reverse tcp:8000 tcp:8000` ; `BASE_URL` debug = `http://127.0.0.1:8000/` via `BuildConfig` ; `usesCleartextTraffic` **en debug uniquement** | API locale joignable depuis le Pixel |
-| **S0.4** Données de test | Compte `demo@clea.test` + 3 cycles (complet/actif/vide) + jours + symptômes ; script `scripts/reset-data.ps1` | Scénarios reproductibles |
-| **S0.5** CI minimale | `.github/workflows/android.yml` : `testDebugUnitTest` + `lint` sur PR ; gabarit de PR | Garde-fou (préfigure #29) |
-| **S0.6** Décision design | Trancher : palette **wine Stitch** vs orange actuel ; embarquer Plus Jakarta Sans (`res/font`) | Règle unique pour toute nouvelle UI |
+| **S0.1** Synchronisation | `git pull --ff-only` → `main` à jour (`a62fe72`) | ✅ fait |
+| **S0.2** Build & script | `assembleDebug` **7 min 30 s** (1er build), rebuild incrémental **~70 s**, APK 23,2 Mo ; `installDebug` OK sur Pixel 4a | ✅ build validé · ⏳ script `scripts/dev.ps1` |
+| **S0.3** Stratégie de test **sans back-end** | Pas de serveur local (hors périmètre). À la place : `ktor-client-mock` pour les tests unitaires réseau, `MockWebServer` pour un test instrumenté sur le Pixel, fixtures JSON inspirées des réponses réelles de l'API | ⏳ à poser avec #2 |
+| **S0.4** Jeux de données | Fixtures JSON (cycle actif, cycle terminé, compte neuf) + fake `TokenProvider` réutilisables dans les tests | ⏳ avec #2 |
+| **S0.5** CI minimale | `.github/workflows/android.yml` : `testDebugUnitTest` + `lint` sur PR ; gabarit de PR | ⏳ (préfigure #29) — l'API GitHub renvoie 403 sur la lecture des politiques Actions, à vérifier dans l'onglet Actions |
+| **S0.6** Design system | Palette **wine/sage/terracotta** des maquettes Stitch mergée (#41), thèmes clair + sombre complets. Reste : embarquer **Plus Jakarta Sans** (avec #33) | ✅ palette · ⏳ police |
 
 > Le changement `BASE_URL` + cleartext debug est une **PR d'infra** séparée, référencée dans #14. Il ne doit jamais exposer le HTTP en release.
 
@@ -162,14 +165,18 @@ S0 ──► #2 ──► #4 ──► #15 ──► #13
 
 ### Vague 1 — Auth & contrats
 
-#### #2 — [P0] Authentifier tous les appels protégés du module cycle · S (~1 j)
+#### #2 — [P0] Authentifier tous les appels protégés du module cycle · S (~1 j) · **PROCHAINE**
 
-- **Fichiers** : `di/networkModule.kt`, `data/local/datastore/AuthDataStore.kt`, `data/remote/api/AuthApi.kt`, tests `network/`
-- **Approche** : installer le plugin Ktor `Auth` + `bearer { loadTokens { authDataStore.authToken.first()?.let { BearerTokens(it, "") } } }` ; supprimer les `header(Authorization, …)` manuels d'`AuthApi` ; laisser `MenstrualApiService` inchangé (les appels relatifs héritent du plugin).
-- **Piège** : ne pas logguer le jeton (`LogLevel.ALL` loggue les en-têtes) → passer à `HEADERS` filtré ou `SANITIZE_HEADERS`.
-- **Tests** : `MockEngine` → header présent sur `/api/cycles`, absent si jeton nul ; 401 → pas de crash.
-- **Test appareil** : login → onglet Cycle → `adb logcat -s Ktor` doit montrer `200` sur `/api/dashboard/cycle` et `/api/cycles` (aujourd'hui : 401).
-- **GitHub** : PR `fix(network): add global bearer auth (#2)`.
+- **Fichiers** : `di/networkModule.kt`, `data/remote/auth/` (nouveau : `TokenProvider`, `BearerAuth`, `AuthSessionManager`), `data/remote/api/AuthApi.kt`, `data/repository/AuthRepositoryImpl.kt`, `ui/navigation/AppNavigation.kt`, tests `data/remote/auth/`
+- **Approche** :
+  1. `TokenProvider` (interface) + implémentation lisant `AuthDataStore.authToken` → testable sans Android.
+  2. Plugin Ktor `createClientPlugin` : ajoute `Authorization: Bearer <token>` **une seule fois** (supprime tout en-tête existant), ignore les routes publiques (`/sanctum/csrf-token`, `/api/login`, `/api/register`), et sur **401 avec jeton** vide la session + émet `AuthSessionManager.unauthorized`.
+  3. Suppression des `header(Authorization, …)` manuels d'`AuthApi` (fin de la duplication).
+  4. Logs : `LogLevel.HEADERS` en debug + `sanitizeHeader` sur `Authorization`/`Cookie` → plus aucun secret dans logcat.
+  5. `AppNavigation` collecte `unauthorized` → retour à l'écran de connexion (pas de boucle).
+- **Tests** : `MockEngine` → en-tête présent et unique sur `/api/cycles`, absent sans jeton, absent sur `/api/login`, 401 avec jeton → purge + événement, 401 de login → aucun événement. Test instrumenté `MockWebServer` pour prouver le comportement du vrai moteur Android.
+- **Test appareil** : `adb logcat -s Ktor` doit montrer `Authorization: Bearer ***` (masqué) sur `/api/cycles` ; jeu de tests `testDebugUnitTest` + `connectedDebugAndroidTest` vert.
+- **GitHub** : PR `fix(network): add global bearer auth (#2)` avec `Closes #2`.
 
 #### #4 — [P0] Aligner les contrats API mobile/back-end · M (~2-3 j)
 
@@ -315,10 +322,12 @@ Légende : `à faire` → `en cours` → `PR ouverte` → `mergée / issue ferm�
 
 ---
 
-## 7. Décisions à prendre avant de démarrer
+## 7. Décisions actées
 
-1. **Back-end de test** : local SQLite (recommandé, autonome) · réparer le déploiement (certificat + nginx) · serveur mock.
-2. **Design system** : palette wine des maquettes Stitch (recommandé) · conserver l'orange actuel.
-3. **Automatisation GitHub** : installer `gh` + token (je gère PR/commentaires/fermetures) · validation manuelle par toi.
-4. **Firebase** (pour #30) : fournir un projet + `google-services.json` quand on y arrivera.
-5. **Contenus** (#5, #8, #12) : qui fournit les textes et les valide ?
+| Sujet | Décision |
+|---|---|
+| Back-end | **Hors périmètre** : géré et déployé par une autre personne. Aucun fichier `clea-backend` modifié, aucun serveur local. Deux corrections à lui transmettre : réécriture nginx (`try_files … /index.php?$query_string`) et certificat TLS non auto-signé. |
+| Design system | **Palette Stitch wine/sage/terracotta** (mergée #41), thème clair + sombre. Police Plus Jakarta Sans à embarquer avec #33. |
+| GitHub | **`gh` installé et authentifié** → je crée et merge les PR (squash), tu valides visuellement sur l'appareil. |
+| Firebase (#30) | Projet + `google-services.json` à fournir le moment venu. |
+| Contenus (#5, #8, #12) | Textes et validation médicale/légale à fournir par l'équipe produit. |
