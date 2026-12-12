@@ -5,6 +5,9 @@ import com.drcmind.cleaapp.data.local.datastore.AuthDataStore
 import com.drcmind.cleaapp.data.local.room.CleaDatabase
 import com.drcmind.cleaapp.data.remote.api.AuthApi
 import com.drcmind.cleaapp.data.remote.api.MenstrualApiService
+import com.drcmind.cleaapp.data.remote.auth.AuthDataStoreTokenProvider
+import com.drcmind.cleaapp.data.remote.auth.AuthSessionManager
+import com.drcmind.cleaapp.data.remote.auth.TokenProvider
 import com.drcmind.cleaapp.data.repository.AuthRepositoryImpl
 import com.drcmind.cleaapp.data.repository.MenstrualRepositoryImpl
 import com.drcmind.cleaapp.domain.repository.AuthRepository
@@ -29,6 +32,10 @@ val appModule = module {
         ).build()
     }
     single { get<CleaDatabase>().menstrualDao }
+
+    // Session & authentification réseau
+    single<TokenProvider> { AuthDataStoreTokenProvider(get()) }
+    single { AuthSessionManager(get()) }
 
     // Data Layer - Remote
     single { AuthApi(get()) }
