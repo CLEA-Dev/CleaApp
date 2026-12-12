@@ -15,6 +15,13 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
+/**
+ * Authentification et gestion de compte.
+ *
+ * Plus aucun en-tête Authorization n'est posé ici : le plugin
+ * [com.drcmind.cleaapp.data.remote.auth.BearerAuth] l'ajoute à tous les appels
+ * protégés (source unique de vérité, pas de duplication).
+ */
 class AuthApi(private val client: HttpClient) {
 
     private val baseUrl = ApiConfig.BASE_URL
@@ -60,17 +67,15 @@ class AuthApi(private val client: HttpClient) {
         }
     }
 
-    suspend fun getUser(authToken: String): HttpResponse {
+    suspend fun getUser(): HttpResponse {
         return client.get("$baseUrl/api/user") {
             header(HttpHeaders.Accept, "application/json")
-            header(HttpHeaders.Authorization, "Bearer $authToken")
         }
     }
 
-    suspend fun updateProfile(request: UpdateProfileRequestDto, authToken: String, csrfToken: String): HttpResponse {
+    suspend fun updateProfile(request: UpdateProfileRequestDto, csrfToken: String): HttpResponse {
         return client.patch("$baseUrl/api/user") {
             header(HttpHeaders.Accept, "application/json")
-            header(HttpHeaders.Authorization, "Bearer $authToken")
             if (csrfToken.isNotEmpty() && !csrfToken.contains("{")) {
                 header("X-XSRF-TOKEN", csrfToken)
             }
@@ -79,10 +84,9 @@ class AuthApi(private val client: HttpClient) {
         }
     }
 
-    suspend fun updatePassword(request: UpdatePasswordRequestDto, authToken: String, csrfToken: String): HttpResponse {
+    suspend fun updatePassword(request: UpdatePasswordRequestDto, csrfToken: String): HttpResponse {
         return client.patch("$baseUrl/api/user/password") {
             header(HttpHeaders.Accept, "application/json")
-            header(HttpHeaders.Authorization, "Bearer $authToken")
             if (csrfToken.isNotEmpty() && !csrfToken.contains("{")) {
                 header("X-XSRF-TOKEN", csrfToken)
             }
@@ -91,10 +95,9 @@ class AuthApi(private val client: HttpClient) {
         }
     }
 
-    suspend fun logout(authToken: String, csrfToken: String): HttpResponse {
+    suspend fun logout(csrfToken: String): HttpResponse {
         return client.post("$baseUrl/api/logout") {
             header(HttpHeaders.Accept, "application/json")
-            header(HttpHeaders.Authorization, "Bearer $authToken")
             if (csrfToken.isNotEmpty() && !csrfToken.contains("{")) {
                 header("X-XSRF-TOKEN", csrfToken)
             }

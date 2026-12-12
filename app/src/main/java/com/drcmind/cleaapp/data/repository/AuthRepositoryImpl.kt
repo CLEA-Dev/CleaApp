@@ -67,12 +67,15 @@ class AuthRepositoryImpl(
     override suspend fun getUser(): AuthResult<User> {
         val cached = cachedUser()
         return try {
-            val token = dataStore.authToken.firstOrNull() ?: ""
-            val response = api.getUser(token)
+            val response = api.getUser()
             if (response.status == HttpStatusCode.OK) {
                 val userDto = response.body<UserDto>()
                 dataStore.saveUser(userDto.name, userDto.email)
                 AuthResult.Success(userDto.toDomain())
+            } else if (response.status == HttpStatusCode.Unauthorized) {
+                // Le BearerAuth a déjà purgé la session : on ne masque pas l'expiration
+                // derrière un profil en cache.
+                AuthResult.Error("Session expirée. Veuillez vous reconnecter.")
             } else {
                 cached?.let { AuthResult.Success(it) } ?: AuthResult.Error("Impossible de charger le profil.")
             }
@@ -83,9 +86,8 @@ class AuthRepositoryImpl(
 
     override suspend fun logout(): AuthResult<Unit> {
         return try {
-            val token = dataStore.authToken.firstOrNull() ?: ""
             val csrfToken = api.getCsrfToken()
-            api.logout(token, csrfToken)
+            api.logout(csrfToken)
             dataStore.clearToken()
             dataStore.clearUser()
             AuthResult.Success(Unit)
@@ -98,9 +100,8 @@ class AuthRepositoryImpl(
 
     override suspend fun updateProfile(name: String, email: String): AuthResult<Unit> {
         return try {
-            val token = dataStore.authToken.firstOrNull() ?: ""
             val csrfToken = api.getCsrfToken()
-            val response = api.updateProfile(UpdateProfileRequestDto(name, email), token, csrfToken)
+            val response = api.updateProfile(UpdateProfileRequestDto(name, email), csrfToken)
             if (response.status == HttpStatusCode.OK) {
                 dataStore.saveUser(name, email)
                 AuthResult.Success(Unit)
@@ -114,9 +115,8 @@ class AuthRepositoryImpl(
 
     override suspend fun updatePassword(currentPassword: String, newPassword: String, newPasswordConfirmation: String): AuthResult<Unit> {
         return try {
-            val token = dataStore.authToken.firstOrNull() ?: ""
             val csrfToken = api.getCsrfToken()
-            val response = api.updatePassword(UpdatePasswordRequestDto(currentPassword, newPassword, newPasswordConfirmation), token, csrfToken)
+            val response = api.updatePassword(UpdatePasswordRequestDto(currentPassword, newPassword, newPasswordConfirmation), csrfToken)
             if (response.status == HttpStatusCode.OK) {
                 AuthResult.Success(Unit)
             } else {
