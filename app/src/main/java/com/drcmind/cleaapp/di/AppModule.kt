@@ -3,6 +3,7 @@ package com.drcmind.cleaapp.di
 import androidx.room.Room
 import com.drcmind.cleaapp.data.local.datastore.AuthDataStore
 import com.drcmind.cleaapp.data.local.room.CleaDatabase
+import com.drcmind.cleaapp.data.local.session.SessionPurger
 import com.drcmind.cleaapp.data.remote.api.AuthApi
 import com.drcmind.cleaapp.data.remote.api.MenstrualApiService
 import com.drcmind.cleaapp.data.remote.auth.AuthDataStoreTokenProvider
@@ -35,14 +36,15 @@ val appModule = module {
 
     // Session & authentification réseau
     single<TokenProvider> { AuthDataStoreTokenProvider(get()) }
-    single { AuthSessionManager(get()) }
+    single { SessionPurger(get(), get(), get()) }
+    single { AuthSessionManager(get(), get()) }
 
     // Data Layer - Remote
     single { AuthApi(get()) }
     single { MenstrualApiService(get()) }
 
     // Repositories
-    single<AuthRepository> { AuthRepositoryImpl(get(), get()) }
+    single<AuthRepository> { AuthRepositoryImpl(get(), get(), get()) }
     single<MenstrualRepository> { MenstrualRepositoryImpl(get(), get()) }
     
     // UI Layer - ViewModels

@@ -1,6 +1,7 @@
 package com.drcmind.cleaapp.data.repository
 
 import com.drcmind.cleaapp.data.local.datastore.AuthDataStore
+import com.drcmind.cleaapp.data.local.session.SessionPurger
 import com.drcmind.cleaapp.data.remote.api.AuthApi
 import com.drcmind.cleaapp.data.remote.dto.*
 import com.drcmind.cleaapp.domain.model.AuthResult
@@ -18,7 +19,8 @@ import kotlinx.serialization.json.jsonPrimitive
 
 class AuthRepositoryImpl(
     private val api: AuthApi,
-    private val dataStore: AuthDataStore
+    private val dataStore: AuthDataStore,
+    private val sessionPurger: SessionPurger
 ) : AuthRepository {
 
     override suspend fun login(email: String, password: String): AuthResult<Unit> {
@@ -80,17 +82,15 @@ class AuthRepositoryImpl(
         }
     }
 
+    /**
+     * Déconnexion locale garantie, même si le serveur est injoignable ou
+     * répond une erreur : le jeton, les cookies et les données de santé locales
+     * sont purgés dans tous les cas (#15).
+     */
     override suspend fun logout(): AuthResult<Unit> {
-        return try {
-            api.logout()
-            dataStore.clearToken()
-            dataStore.clearUser()
-            AuthResult.Success(Unit)
-        } catch (e: Exception) {
-            dataStore.clearToken()
-            dataStore.clearUser()
-            AuthResult.Success(Unit)
-        }
+        runCatching { api.logout() }
+        sessionPurger.purge()
+        return AuthResult.Success(Unit)
     }
 
     override suspend fun updateProfile(name: String, email: String): AuthResult<Unit> {

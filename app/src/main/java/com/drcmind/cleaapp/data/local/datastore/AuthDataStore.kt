@@ -13,7 +13,16 @@ import kotlinx.coroutines.flow.map
 
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "auth_prefs")
 
-class AuthDataStore(private val context: Context) {
+/**
+ * Préférences locales de session : jeton chiffré, identité affichable et état
+ * d'onboarding.
+ *
+ * Le [DataStore] est injecté pour que les tests instrumentés puissent utiliser
+ * un fichier temporaire au lieu des préférences réelles de l'application.
+ */
+class AuthDataStore(private val dataStore: DataStore<Preferences>) {
+
+    constructor(context: Context) : this(context.dataStore)
 
     private val cipher = TokenCipher()
 
@@ -24,52 +33,66 @@ class AuthDataStore(private val context: Context) {
         val USER_EMAIL_KEY = stringPreferencesKey("user_email")
     }
 
-    val authToken: Flow<String?> = context.dataStore.data.map { preferences ->
+    val authToken: Flow<String?> = dataStore.data.map { preferences ->
         preferences[TOKEN_KEY]?.let { encrypted ->
             runCatching { cipher.decrypt(encrypted) }.getOrNull()
         }
     }
 
-    val isOnboardingCompleted: Flow<Boolean> = context.dataStore.data.map { preferences ->
+    val isOnboardingCompleted: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[ONBOARDING_COMPLETED_KEY] ?: false
     }
 
-    val userName: Flow<String?> = context.dataStore.data.map { preferences ->
+    val userName: Flow<String?> = dataStore.data.map { preferences ->
         preferences[USER_NAME_KEY]
     }
 
-    val userEmail: Flow<String?> = context.dataStore.data.map { preferences ->
+    val userEmail: Flow<String?> = dataStore.data.map { preferences ->
         preferences[USER_EMAIL_KEY]
     }
 
     suspend fun saveToken(token: String) {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[TOKEN_KEY] = cipher.encrypt(token)
         }
     }
 
     suspend fun saveUser(name: String, email: String) {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[USER_NAME_KEY] = name
             preferences[USER_EMAIL_KEY] = email
         }
     }
 
     suspend fun clearToken() {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences.remove(TOKEN_KEY)
         }
     }
 
     suspend fun clearUser() {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
+            preferences.remove(USER_NAME_KEY)
+            preferences.remove(USER_EMAIL_KEY)
+        }
+    }
+
+    /**
+     * Supprime tout ce qui identifie la session (jeton + nom + e-mail).
+     *
+     * L'état d'onboarding est volontairement conservé : la déconnexion ne doit
+     * pas réafficher les écrans de présentation (#15).
+     */
+    suspend fun clearSession() {
+        dataStore.edit { preferences ->
+            preferences.remove(TOKEN_KEY)
             preferences.remove(USER_NAME_KEY)
             preferences.remove(USER_EMAIL_KEY)
         }
     }
 
     suspend fun setOnboardingCompleted() {
-        context.dataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[ONBOARDING_COMPLETED_KEY] = true
         }
     }

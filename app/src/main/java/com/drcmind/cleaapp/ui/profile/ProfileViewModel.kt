@@ -69,10 +69,23 @@ class ProfileViewModel(
         }
     }
 
-    fun logout() {
+    /**
+     * Ouvre la confirmation avant purge : la déconnexion efface l'historique de
+     * santé local, ce n'est pas une action anodine (#15).
+     */
+    fun requestLogout() {
+        _uiState.update { it.copy(showLogoutConfirmation = true) }
+    }
+
+    fun cancelLogout() {
+        _uiState.update { it.copy(showLogoutConfirmation = false) }
+    }
+
+    fun confirmLogout() {
         viewModelScope.launch {
+            _uiState.update { it.copy(showLogoutConfirmation = false, isUpdating = true) }
             repository.logout()
-            _uiState.update { it.copy(isLoggedOut = true) }
+            _uiState.update { it.copy(isUpdating = false, isLoggedOut = true) }
         }
     }
 }
@@ -83,5 +96,6 @@ data class ProfileUiState(
     val isUpdating: Boolean = false,
     val error: String? = null,
     val updateSuccess: Boolean = false,
-    val isLoggedOut: Boolean = false
+    val isLoggedOut: Boolean = false,
+    val showLogoutConfirmation: Boolean = false
 )

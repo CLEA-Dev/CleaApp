@@ -58,7 +58,7 @@ fun ProfileScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { viewModel.logout() }) {
+                    IconButton(onClick = { viewModel.requestLogout() }) {
                         Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Déconnexion")
                     }
                 },
@@ -217,5 +217,29 @@ fun ProfileScreen(
                 Spacer(modifier = Modifier.height(32.dp))
             }
         }
+    }
+
+    if (uiState.showLogoutConfirmation) {
+        AlertDialog(
+            onDismissRequest = { viewModel.cancelLogout() },
+            title = { Text("Se déconnecter ?") },
+            text = {
+                Text(
+                    "Le jeton de session, les cookies et l'historique de santé " +
+                        "enregistré sur ce téléphone seront effacés. " +
+                        "Cette action est irréversible."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.confirmLogout() }) {
+                    Text("Se déconnecter")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.cancelLogout() }) {
+                    Text("Annuler")
+                }
+            }
+        )
     }
 }
