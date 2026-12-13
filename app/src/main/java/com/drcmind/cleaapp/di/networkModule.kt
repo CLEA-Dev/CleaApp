@@ -2,6 +2,7 @@ package com.drcmind.cleaapp.di
 
 import android.util.Log
 import com.drcmind.cleaapp.BuildConfig
+import com.drcmind.cleaapp.data.local.session.SessionCookieStorage
 import com.drcmind.cleaapp.data.remote.ApiConfig
 import com.drcmind.cleaapp.data.remote.NetworkJson
 import com.drcmind.cleaapp.data.remote.auth.AuthSessionManager
@@ -10,7 +11,6 @@ import com.drcmind.cleaapp.data.remote.auth.TokenProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.android.Android
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.plugins.cookies.AcceptAllCookiesStorage
 import io.ktor.client.plugins.cookies.HttpCookies
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.logging.LogLevel
@@ -22,9 +22,14 @@ import io.ktor.serialization.kotlinx.json.json
 import org.koin.dsl.module
 
 val networkModule = module {
+    // Stockage de cookies partagé : le client Ktor y écrit, et #15 le vide à la
+    // déconnexion (un cookie de session ne doit pas survivre au changement de compte).
+    single { SessionCookieStorage() }
+
     single {
         val tokenProvider = get<TokenProvider>()
         val sessionManager = get<AuthSessionManager>()
+        val cookiesStorage = get<SessionCookieStorage>()
 
         HttpClient(Android) {
             expectSuccess = false
@@ -47,7 +52,7 @@ val networkModule = module {
             }
 
             install(HttpCookies) {
-                storage = AcceptAllCookiesStorage()
+                storage = cookiesStorage
             }
 
             install(BearerAuth) {

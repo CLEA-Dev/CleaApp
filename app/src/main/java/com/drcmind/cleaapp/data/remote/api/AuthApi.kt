@@ -27,9 +27,10 @@ import io.ktor.http.contentType
  * [com.drcmind.cleaapp.data.remote.auth.BearerAuth] l'ajoute à tous les appels
  * protégés (source unique de vérité).
  */
-class AuthApi(private val client: HttpClient) {
-
-    private val baseUrl = ApiConfig.BASE_URL
+class AuthApi(
+    private val client: HttpClient,
+    private val baseUrl: String = ApiConfig.BASE_URL
+) {
 
     suspend fun login(request: LoginRequestDto): HttpResponse {
         return client.post("$baseUrl/api/login") {

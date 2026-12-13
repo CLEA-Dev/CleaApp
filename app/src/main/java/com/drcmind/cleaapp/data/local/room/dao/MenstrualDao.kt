@@ -69,4 +69,21 @@ interface MenstrualDao {
         WHERE id IN (SELECT symptomId FROM day_symptoms WHERE dayId = :dayId)
     """)
     suspend fun getSymptomsForDay(dayId: String): List<SymptomEntity>
+
+    // --- Purge de session (#15) ---
+    // Ordre imposé par les clés étrangères : associations, jours, cycles, puis
+    // catalogue. Les jours utilisent ON DELETE CASCADE côté Room, mais la purge
+    // explicite rend le résultat indépendant de la version du schéma.
+
+    @Query("DELETE FROM day_symptoms")
+    suspend fun clearDaySymptoms()
+
+    @Query("DELETE FROM cycle_days")
+    suspend fun clearDays()
+
+    @Query("DELETE FROM cycles")
+    suspend fun clearCycles()
+
+    @Query("DELETE FROM symptoms")
+    suspend fun clearSymptoms()
 }
