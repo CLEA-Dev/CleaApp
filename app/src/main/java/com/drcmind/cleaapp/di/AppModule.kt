@@ -11,13 +11,19 @@ import com.drcmind.cleaapp.data.remote.auth.AuthSessionManager
 import com.drcmind.cleaapp.data.remote.auth.TokenProvider
 import com.drcmind.cleaapp.data.repository.AuthRepositoryImpl
 import com.drcmind.cleaapp.data.repository.MenstrualRepositoryImpl
+import com.drcmind.cleaapp.data.repository.RemoteSessionValidator
 import com.drcmind.cleaapp.domain.repository.AuthRepository
+import com.drcmind.cleaapp.domain.repository.LocalSessionPurger
 import com.drcmind.cleaapp.domain.repository.MenstrualRepository
+import com.drcmind.cleaapp.domain.repository.SessionIdentityWriter
+import com.drcmind.cleaapp.domain.repository.SessionStateProvider
+import com.drcmind.cleaapp.domain.repository.SessionValidator
 import com.drcmind.cleaapp.ui.auth.login.LoginViewModel
 import com.drcmind.cleaapp.ui.auth.login.SignInViewModel
 import com.drcmind.cleaapp.ui.auth.splash.SplashViewModel
 import com.drcmind.cleaapp.ui.menstrual.MenstrualViewModel
 import com.drcmind.cleaapp.ui.profile.ProfileViewModel
+import com.drcmind.cleaapp.ui.session.StartupSessionStatus
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
@@ -38,6 +44,13 @@ val appModule = module {
     single<TokenProvider> { AuthDataStoreTokenProvider(get()) }
     single { SessionPurger(get(), get(), get()) }
     single { AuthSessionManager(get(), get()) }
+    single<LocalSessionPurger> { get<SessionPurger>() }
+
+    // Validation du jeton au démarrage (#13)
+    single<SessionStateProvider> { get<AuthDataStore>() }
+    single<SessionIdentityWriter> { get<AuthDataStore>() }
+    single<SessionValidator> { RemoteSessionValidator(get(), get(), get()) }
+    single { StartupSessionStatus() }
 
     // Data Layer - Remote
     single { AuthApi(get()) }

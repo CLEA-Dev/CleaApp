@@ -3,6 +3,7 @@ package com.drcmind.cleaapp.data.local.session
 import android.util.Log
 import com.drcmind.cleaapp.data.local.datastore.AuthDataStore
 import com.drcmind.cleaapp.data.local.room.dao.MenstrualDao
+import com.drcmind.cleaapp.domain.repository.LocalSessionPurger
 
 /**
  * Purge tout ce qui rattache l'appareil au compte courant (#15).
@@ -18,9 +19,9 @@ class SessionPurger(
     private val dao: MenstrualDao,
     private val authDataStore: AuthDataStore,
     private val cookiesStorage: SessionCookieStorage
-) {
+) : LocalSessionPurger {
 
-    suspend fun purge() {
+    override suspend fun purge() {
         // La session d'abord : c'est la garantie de sécurité la plus importante.
         runCatching { authDataStore.clearSession() }
             .onFailure { Log.w(TAG, "Échec de la purge des préférences de session", it) }
