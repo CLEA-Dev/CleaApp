@@ -4,9 +4,13 @@ import com.drcmind.cleaapp.data.local.room.dao.MenstrualDao
 import com.drcmind.cleaapp.data.mapper.toDomain
 import com.drcmind.cleaapp.data.mapper.toEntity
 import com.drcmind.cleaapp.data.model.CycleStatus
+import com.drcmind.cleaapp.data.remote.ApiError
+import com.drcmind.cleaapp.data.remote.ApiErrorKind
+import com.drcmind.cleaapp.data.remote.ApiException
 import com.drcmind.cleaapp.data.remote.api.MenstrualApiService
 import com.drcmind.cleaapp.data.remote.dto.CycleDayRequestDto
 import com.drcmind.cleaapp.data.remote.dto.UpdateCycleRequestDto
+import com.drcmind.cleaapp.data.remote.toApiException
 import com.drcmind.cleaapp.domain.model.*
 import com.drcmind.cleaapp.domain.repository.MenstrualRepository
 
@@ -20,8 +24,9 @@ class MenstrualRepositoryImpl(
         dao.insertCycles(remote.map { it.toEntity() })
         Result.success(remote.map { it.toDomain() })
     } catch (e: Exception) {
+        val failure = e.toApiException()
         val local = dao.getAllCycles()
-        if (local.isNotEmpty()) Result.success(local.map { it.toDomain() }) else Result.failure(e)
+        if (local.isNotEmpty()) Result.success(local.map { it.toDomain() }) else Result.failure(failure)
     }
 
     override suspend fun createCycle(startDate: String, notes: String?): Result<MenstrualCycle> = try {
@@ -29,7 +34,7 @@ class MenstrualRepositoryImpl(
         dao.insertCycle(cycle.toEntity())
         Result.success(cycle.toDomain())
     } catch (e: Exception) {
-        Result.failure(e)
+        Result.failure(e.toApiException())
     }
 
     override suspend fun getCycle(id: String): Result<MenstrualCycle> = try {
@@ -38,10 +43,11 @@ class MenstrualRepositoryImpl(
         dao.insertDays(dto.cycleDays.map { it.toEntity() })
         Result.success(dto.toDomain())
     } catch (e: Exception) {
+        val failure = e.toApiException()
         dao.getCycleById(id)?.let { local ->
             val days = dao.getDaysForCycle(id).map { it.toDomain() }
             Result.success(local.toDomain(days))
-        } ?: Result.failure(e)
+        } ?: Result.failure(failure)
     }
 
     override suspend fun updateCycle(id: String, startDate: String?, endDate: String?, cycleLength: Int?, periodLength: Int?, status: String?, notes: String?): Result<MenstrualCycle> = try {
@@ -56,7 +62,7 @@ class MenstrualRepositoryImpl(
         dao.insertCycle(updated.toEntity())
         Result.success(updated.toDomain())
     } catch (e: Exception) {
-        Result.failure(e)
+        Result.failure(e.toApiException())
     }
 
     override suspend fun deleteCycle(id: String): Result<Unit> = try {
@@ -64,7 +70,7 @@ class MenstrualRepositoryImpl(
         dao.deleteCycle(id)
         Result.success(Unit)
     } catch (e: Exception) {
-        Result.failure(e)
+        Result.failure(e.toApiException())
     }
 
     override suspend fun completeCycle(id: String, endDate: String, cycleLength: Int, periodLength: Int): Result<MenstrualCycle> = try {
@@ -72,7 +78,7 @@ class MenstrualRepositoryImpl(
         dao.insertCycle(completed.toEntity())
         Result.success(completed.toDomain())
     } catch (e: Exception) {
-        Result.failure(e)
+        Result.failure(e.toApiException())
     }
 
     override suspend fun getCycleDays(cycleId: String): Result<List<CycleDay>> = try {
@@ -80,6 +86,7 @@ class MenstrualRepositoryImpl(
         dao.insertDays(remote.map { it.toEntity() })
         Result.success(remote.map { it.toDomain() })
     } catch (e: Exception) {
+        // Hors ligne : les jours déjà synchronisés restent consultables.
         Result.success(dao.getDaysForCycle(cycleId).map { it.toDomain() })
     }
 
@@ -98,7 +105,7 @@ class MenstrualRepositoryImpl(
         dao.insertDay(day.toEntity())
         Result.success(day.toDomain())
     } catch (e: Exception) {
-        Result.failure(e)
+        Result.failure(e.toApiException())
     }
 
     override suspend fun updateCycleDay(cycleId: String, dayId: String, flow: String?, painLevel: Int?, mood: String?, temperature: Float?, weight: Float?, medications: String?, notes: String?): Result<CycleDay> = try {
@@ -114,7 +121,7 @@ class MenstrualRepositoryImpl(
         dao.insertDay(updated.toEntity())
         Result.success(updated.toDomain())
     } catch (e: Exception) {
-        Result.failure(e)
+        Result.failure(e.toApiException())
     }
 
     override suspend fun deleteCycleDay(cycleId: String, dayId: String): Result<Unit> = try {
@@ -122,14 +129,14 @@ class MenstrualRepositoryImpl(
         dao.deleteDay(dayId)
         Result.success(Unit)
     } catch (e: Exception) {
-        Result.failure(e)
+        Result.failure(e.toApiException())
     }
 
     override suspend fun attachSymptomsToDay(cycleId: String, dayId: String, symptoms: List<Pair<String, Int>>): Result<Unit> = try {
         api.attachSymptomsToDay(cycleId, dayId, symptoms)
         Result.success(Unit)
     } catch (e: Exception) {
-        Result.failure(e)
+        Result.failure(e.toApiException())
     }
 
     override suspend fun getSymptoms(): Result<List<Symptom>> = try {
@@ -143,9 +150,16 @@ class MenstrualRepositoryImpl(
     override suspend fun getPredictions(): Result<Prediction> = try {
         api.getPredictions().toDomain()
             ?.let { Result.success(it) }
-            ?: Result.failure(IllegalStateException("Prédictions incomplètes"))
+            ?: Result.failure(
+                ApiException(
+                    ApiError(
+                        message = "Les prédictions ne sont pas encore disponibles.",
+                        kind = ApiErrorKind.SERVER
+                    )
+                )
+            )
     } catch (e: Exception) {
-        Result.failure(e)
+        Result.failure(e.toApiException())
     }
 
     override suspend fun getDashboard(): Result<MenstrualDashboard> = try {
@@ -154,7 +168,8 @@ class MenstrualRepositoryImpl(
         remote.activeCycle?.cycleDays?.map { it.toEntity() }?.let { dao.insertDays(it) }
         Result.success(remote.toDomain())
     } catch (e: Exception) {
-        // Offline fallback: construire dashboard depuis le cache local
+        // Repli hors ligne : construire le dashboard depuis le cache local.
+        val failure = e.toApiException()
         val activeCycleEntity = dao.getActiveCycle(CycleStatus.ACTIVE)
         val activeCycle = activeCycleEntity?.let { cycle ->
             val days = dao.getActiveCycleDays(CycleStatus.ACTIVE)
@@ -173,10 +188,18 @@ class MenstrualRepositoryImpl(
         } else {
             MenstrualStats(0, 28, 5, 0)
         }
-        Result.success(MenstrualDashboard(
-            activeCycle = activeCycle,
-            predictions = null, // Prédictions non disponibles hors-ligne
-            stats = stats
-        ))
+
+        if (activeCycle == null && completedCycles.isEmpty()) {
+            // Aucune donnée locale à afficher : l'échec (déjà traduit) est utile.
+            Result.failure(failure)
+        } else {
+            Result.success(
+                MenstrualDashboard(
+                    activeCycle = activeCycle,
+                    predictions = null, // Prédictions recalculées hors ligne dans #31
+                    stats = stats
+                )
+            )
+        }
     }
 }

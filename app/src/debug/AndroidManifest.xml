@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Debug uniquement : autorise le HTTP local (tests instrumentés, back-end de dev).
-     Jamais mergé dans release. Voir #14. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:usesCleartextTraffic="true" />
+<!-- Debug uniquement : autorise le HTTP local (tests instrumentés, back-end de
+     dev). Jamais mergé dans release. La politique réseau de debug ne rouvre que
+     la boucle locale ; tout autre hôte reste HTTPS. Voir #14. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application
+        android:usesCleartextTraffic="true"
+        tools:replace="android:usesCleartextTraffic" />
 </manifest>

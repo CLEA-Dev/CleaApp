@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Politique réseau de production (#14).
+
+  Tout le trafic doit être HTTPS : aucune exception cleartext n'est déclarée.
+  Les ancres de confiance sont celles du système, sans certificat utilisateur
+  ajouté par l'utilisatrice (une autorité installée sur l'appareil ne suffit
+  donc pas à intercepter le trafic de santé).
+
+  Décision sur le certificate pinning : docs/dev/SECURITE_RESEAU.md.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

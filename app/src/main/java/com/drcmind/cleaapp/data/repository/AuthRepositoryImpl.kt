@@ -2,8 +2,10 @@ package com.drcmind.cleaapp.data.repository
 
 import com.drcmind.cleaapp.data.local.datastore.AuthDataStore
 import com.drcmind.cleaapp.data.local.session.SessionPurger
+import com.drcmind.cleaapp.data.remote.ApiErrorMapper
 import com.drcmind.cleaapp.data.remote.api.AuthApi
 import com.drcmind.cleaapp.data.remote.dto.*
+import com.drcmind.cleaapp.data.remote.toApiException
 import com.drcmind.cleaapp.domain.model.AuthResult
 import com.drcmind.cleaapp.domain.model.User
 import com.drcmind.cleaapp.domain.repository.AuthRepository
@@ -12,10 +14,6 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 class AuthRepositoryImpl(
     private val api: AuthApi,
@@ -34,13 +32,17 @@ class AuthRepositoryImpl(
                     authResponse.user?.let { dataStore.saveUser(it.name, it.email) }
                     AuthResult.Success(Unit)
                 } else {
-                    AuthResult.Error("Échec : Jeton d'accès manquant.")
+                    AuthResult.Error("Échec : jeton d'accès manquant.")
                 }
+            } else if (response.status == HttpStatusCode.Unauthorized) {
+                // Un 401 au login signifie « identifiants refusés », pas une
+                // session expirée : le message doit rester compréhensible.
+                AuthResult.Error("E-mail ou mot de passe incorrect.")
             } else {
                 handleResponseError(response)
             }
         } catch (e: Exception) {
-            AuthResult.Error("Erreur de connexion : ${e.message}")
+            AuthResult.Error(e.toApiException().message)
         }
     }
 
@@ -58,7 +60,7 @@ class AuthRepositoryImpl(
                 handleResponseError(response)
             }
         } catch (e: Exception) {
-            AuthResult.Error("Erreur lors de l'inscription.")
+            AuthResult.Error(e.toApiException().message)
         }
     }
 
@@ -78,7 +80,8 @@ class AuthRepositoryImpl(
                 cached?.let { AuthResult.Success(it) } ?: AuthResult.Error("Impossible de charger le profil.")
             }
         } catch (e: Exception) {
-            cached?.let { AuthResult.Success(it) } ?: AuthResult.Error("Session expirée ou erreur réseau.")
+            val failure = e.toApiException()
+            cached?.let { AuthResult.Success(it) } ?: AuthResult.Error(failure.message)
         }
     }
 
@@ -103,7 +106,7 @@ class AuthRepositoryImpl(
                 handleResponseError(response)
             }
         } catch (e: Exception) {
-            AuthResult.Error("Mise à jour impossible.")
+            AuthResult.Error(e.toApiException().message)
         }
     }
 
@@ -116,7 +119,7 @@ class AuthRepositoryImpl(
                 handleResponseError(response)
             }
         } catch (e: Exception) {
-            AuthResult.Error("Échec du changement de mot de passe.")
+            AuthResult.Error(e.toApiException().message)
         }
     }
 
@@ -139,26 +142,14 @@ class AuthRepositoryImpl(
         role = role
     )
 
+    /**
+     * Mapping centralisé (#14) : 401/422/429/5xx renvoient un message non
+     * technique, et les erreurs de validation Laravel restent attachées aux
+     * champs concernés.
+     */
     private suspend fun handleResponseError(response: HttpResponse): AuthResult.Error {
-        val body = try { response.bodyAsText() } catch (e: Exception) { "" }
-        return try {
-            val json = Json.parseToJsonElement(body).jsonObject
-            val errorsObject = json["errors"]?.jsonObject ?: json
-            val fieldErrors = mutableMapOf<String, List<String>>()
-
-            errorsObject.forEach { (key, value) ->
-                if (key != "message") {
-                    when (value) {
-                        is JsonArray -> fieldErrors[key] = value.map { it.jsonPrimitive.content }
-                        else -> fieldErrors[key] = listOf(value.jsonPrimitive.content)
-                    }
-                }
-            }
-
-            val message = json["message"]?.jsonPrimitive?.content ?: "Données invalides"
-            AuthResult.Error(message, fieldErrors)
-        } catch (e: Exception) {
-            AuthResult.Error("Erreur serveur (${response.status.value})")
-        }
+        val body = runCatching { response.bodyAsText() }.getOrDefault("")
+        val error = ApiErrorMapper.fromResponse(response.status, body)
+        return AuthResult.Error(error.message, error.fieldErrors)
     }
 }
