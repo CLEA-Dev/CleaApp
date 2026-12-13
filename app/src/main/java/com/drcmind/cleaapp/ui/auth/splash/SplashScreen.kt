@@ -17,7 +17,7 @@ fun SplashScreen(
     onNavigate: (AppDestination) -> Unit,
     viewModel: SplashViewModel = koinViewModel()
 ) {
-    val destination by viewModel.navigationEvent.collectAsState(initial = null)
+    val destination by viewModel.destination.collectAsState()
 
     LaunchedEffect(destination) {
         destination?.let { onNavigate(it) }
