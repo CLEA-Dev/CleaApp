@@ -9,9 +9,15 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-class TokenCipher {
+/**
+ * Chiffrement AES-GCM dont la clé est conservée par Android Keystore.
+ *
+ * [keyAlias] permet de séparer les secrets (jeton d'auth, clé de la base
+ * chiffrée) : une clé compromise ou invalidée n'affecte pas l'autre.
+ */
+class TokenCipher(private val keyAlias: String = DEFAULT_KEY_ALIAS) {
     companion object {
-        private const val KEY_ALIAS = "clea_token_key"
+        const val DEFAULT_KEY_ALIAS = "clea_token_key"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val GCM_IV_LENGTH = 12
@@ -42,11 +48,11 @@ class TokenCipher {
     }
 
     private fun getOrCreateKey(): SecretKey {
-        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        (keyStore.getKey(keyAlias, null) as? SecretKey)?.let { return it }
         val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         keyGenerator.init(
             KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
+                keyAlias,
                 KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
             )
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
