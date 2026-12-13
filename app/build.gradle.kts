@@ -99,6 +99,7 @@ dependencies {
     // Database (Room)
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
+    implementation(libs.sqlcipher.android)
     ksp(libs.room.compiler)
 
     // DI (Koin)

@@ -1,8 +1,9 @@
 package com.drcmind.cleaapp.di
 
-import androidx.room.Room
 import com.drcmind.cleaapp.data.local.datastore.AuthDataStore
 import com.drcmind.cleaapp.data.local.room.CleaDatabase
+import com.drcmind.cleaapp.data.local.room.EncryptedDatabaseFactory
+import com.drcmind.cleaapp.data.local.security.DatabaseKeyProvider
 import com.drcmind.cleaapp.data.local.session.SessionPurger
 import com.drcmind.cleaapp.data.remote.api.AuthApi
 import com.drcmind.cleaapp.data.remote.api.MenstrualApiService
@@ -31,13 +32,8 @@ import org.koin.dsl.module
 val appModule = module {
     // Data Layer - Local
     single { AuthDataStore(androidContext()) }
-    single {
-        Room.databaseBuilder(
-            androidContext(),
-            CleaDatabase::class.java,
-            "clea_db"
-        ).build()
-    }
+    single { DatabaseKeyProvider(androidContext()) }
+    single { EncryptedDatabaseFactory(androidContext(), get()).create() }
     single { get<CleaDatabase>().menstrualDao }
 
     // Session & authentification réseau
