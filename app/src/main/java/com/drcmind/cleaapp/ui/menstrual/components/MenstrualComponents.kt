@@ -12,7 +12,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -32,7 +31,7 @@ fun CycleStatusCard(
 
     Card(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF913131)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary),
         shape = RoundedCornerShape(24.dp)
     ) {
         Column(
@@ -43,19 +42,19 @@ fun CycleStatusCard(
                 CircularProgressIndicator(
                     progress = progress,
                     modifier = Modifier.size(150.dp),
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onPrimary,
                     strokeWidth = 8.dp,
-                    trackColor = Color.White.copy(alpha = 0.2f)
+                    trackColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.2f)
                 )
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(text = "$day", fontSize = 48.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    Text(text = "JOUR $day SUR $safeTotalDays", fontSize = 12.sp, color = Color.White.copy(alpha = 0.8f))
+                    Text(text = "$day", fontSize = 48.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
+                    Text(text = "JOUR $day SUR $safeTotalDays", fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f))
                 }
             }
             Spacer(modifier = Modifier.height(24.dp))
-            Text(text = phaseName, style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Medium)
+            Text(text = phaseName, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Medium)
             Spacer(modifier = Modifier.height(8.dp))
-            Text(text = description, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.9f), textAlign = TextAlign.Center)
+            Text(text = description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f), textAlign = TextAlign.Center)
         }
     }
 }
@@ -71,24 +70,24 @@ fun PredictionBanner(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = Color(0xFFFFD54F),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
         shape = RoundedCornerShape(24.dp)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Default.WaterDrop, contentDescription = null, tint = Color(0xFF7B5E00), modifier = Modifier.size(24.dp))
+            Icon(Icons.Default.WaterDrop, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.size(24.dp))
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(text = text, style = MaterialTheme.typography.titleSmall, color = Color(0xFF7B5E00), fontWeight = FontWeight.Bold)
-                Text(text = subText, style = MaterialTheme.typography.labelSmall, color = Color(0xFF7B5E00).copy(alpha = 0.8f))
+                Text(text = text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onTertiaryContainer, fontWeight = FontWeight.Bold)
+                Text(text = subText, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f))
                 confidence?.let { conf ->
                     // Typographie française : espace insécable avant les deux-points
                     Text(
                         text = "Fiabilité\u00A0: ${conf.roundToInt()}%",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF7B5E00).copy(alpha = 0.7f),
+                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f),
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }
@@ -96,20 +95,20 @@ fun PredictionBanner(
                     Text(
                         text = detail,
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF7B5E00).copy(alpha = 0.7f),
+                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f),
                         modifier = Modifier.padding(top = 2.dp)
                     )
                 }
             }
             if (isOffline) {
                 Surface(
-                    color = Color(0xFF7B5E00).copy(alpha = 0.12f),
+                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.12f),
                     shape = RoundedCornerShape(50)
                 ) {
                     Text(
                         text = "Hors ligne",
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF7B5E00),
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
@@ -123,15 +122,15 @@ fun PredictionBanner(
 fun HygieneTipCard(modifier: Modifier = Modifier) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
         shape = RoundedCornerShape(16.dp)
     ) {
         Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Lightbulb, contentDescription = null, tint = Color(0xFF2E7D32))
+            Icon(Icons.Default.Lightbulb, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
             Spacer(Modifier.width(12.dp))
             Column {
-                Text("Conseil Bien-être", style = MaterialTheme.typography.labelLarge, color = Color(0xFF2E7D32), fontWeight = FontWeight.Bold)
-                Text("Boire de l'eau tiède aide à détendre les muscles utérins.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF2E7D32))
+                Text("Conseil Bien-être", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer, fontWeight = FontWeight.Bold)
+                Text("Boire de l'eau tiède aide à détendre les muscles utérins.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
             }
         }
     }
@@ -149,7 +148,7 @@ fun StartCycleCard(onStart: () -> Unit, modifier: Modifier = Modifier) {
             Text("Commencez à suivre votre santé aujourd'hui.", textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 8.dp))
             Button(
                 onClick = onStart,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF913131)),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Text("Démarrer mon cycle")
