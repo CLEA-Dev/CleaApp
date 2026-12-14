@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.drcmind.cleaapp.data.local.datastore.AuthDataStore
 import com.drcmind.cleaapp.data.local.room.CleaDatabase
 import com.drcmind.cleaapp.data.local.room.dao.MenstrualDao
+import com.drcmind.cleaapp.data.local.room.entity.CalendarDayEntity
 import com.drcmind.cleaapp.data.local.room.entity.CycleEntity
 import com.drcmind.cleaapp.data.local.room.entity.DayEntity
 import com.drcmind.cleaapp.data.local.room.entity.DaySymptomCrossRef
@@ -95,6 +96,10 @@ class SessionPurgeTest {
         assertEquals(emptyList<SymptomEntity>(), dao.getAllSymptoms())
         assertEquals(emptyList<SymptomEntity>(), dao.getSymptomsForDay("d1"))
         assertNull("Le cache de prédictions doit être purgé", dao.getPrediction())
+        assertTrue(
+            "Le cache du calendrier doit être purgé",
+            dao.getCalendarDays("2026-12").isEmpty()
+        )
 
         assertNull(authDataStore.authToken.first())
         assertNull(authDataStore.userName.first())
@@ -183,6 +188,24 @@ class SessionPurgeTest {
                 source = "REMOTE",
                 calculatedAt = null,
                 updatedAt = 1_000L
+            )
+        )
+        dao.replaceCalendarMonth(
+            "2026-12",
+            listOf(
+                CalendarDayEntity(
+                    date = "2026-12-01",
+                    month = "2026-12",
+                    type = "actual_period",
+                    source = "actual",
+                    period = true,
+                    fertile = false,
+                    ovulation = false,
+                    cycleId = "c1",
+                    cycleDayId = "d1",
+                    flow = "MEDIUM",
+                    updatedAt = 1_000L
+                )
             )
         )
     }

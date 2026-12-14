@@ -40,4 +40,30 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
-val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2)
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `calendar_days` (
+                `date` TEXT NOT NULL,
+                `month` TEXT NOT NULL,
+                `type` TEXT NOT NULL,
+                `source` TEXT,
+                `period` INTEGER NOT NULL,
+                `fertile` INTEGER NOT NULL,
+                `ovulation` INTEGER NOT NULL,
+                `cycleId` TEXT,
+                `cycleDayId` TEXT,
+                `flow` TEXT,
+                `updatedAt` INTEGER NOT NULL,
+                PRIMARY KEY(`date`)
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_calendar_days_month` ON `calendar_days` (`month`)"
+        )
+    }
+}
+
+val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3)

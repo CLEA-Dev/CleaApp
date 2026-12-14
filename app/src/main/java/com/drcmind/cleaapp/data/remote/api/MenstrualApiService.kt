@@ -84,6 +84,14 @@ class MenstrualApiService(private val client: HttpClient) {
     // --- Predictions ---
     suspend fun getPredictions(): PredictionDto = client.get("api/predictions").bodyOrThrow()
 
+    // --- Calendar (#11) ---
+    suspend fun getCalendar(month: String): CalendarDto =
+        client.get("api/calendar") {
+            parameter("month", month)
+            parameter("months", 1)
+            parameter("cycles", 6)
+        }.bodyOrThrow()
+
     // --- Dashboard ---
     suspend fun getDashboard(): DashboardDto = client.get("api/dashboard/cycle").bodyOrThrow()
 

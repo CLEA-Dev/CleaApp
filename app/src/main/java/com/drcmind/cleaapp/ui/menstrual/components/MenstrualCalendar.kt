@@ -1,138 +1,458 @@
 package com.drcmind.cleaapp.ui.menstrual.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.drcmind.cleaapp.domain.model.CalendarDay
+import com.drcmind.cleaapp.domain.model.CalendarDayType
+import com.drcmind.cleaapp.domain.model.CalendarMonth
 import java.text.SimpleDateFormat
-import java.util.*
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
+/**
+ * Calendrier menstruel accessible (#11).
+ *
+ * Principes :
+ * - seuls les jours avec un flux réel sont marqués comme règles ;
+ * - fertilité, ovulation et règles prévues ont chacune une **forme** distincte
+ *   en plus de la couleur (cercle plein / cercle vide / carré / losange) ;
+ * - chaque cellule expose une description TalkBack complète ;
+ * - la sélection d'un jour affiche un détail textuel ;
+ * - la navigation mensuelle est pilotée par l'appelant (ViewModel), donc
+ *   sauvegardable, et reste utilisable avec une police agrandie.
+ */
 @Composable
 fun MenstrualCalendar(
+    month: String,
+    days: List<CalendarDay>,
+    selectedDate: String?,
+    onMonthChange: (String) -> Unit,
+    onDaySelected: (String) -> Unit,
     modifier: Modifier = Modifier,
-    periodDays: List<String> = emptyList(), // Dates au format "yyyy-MM-dd"
-    fertilityDays: List<String> = emptyList(),
-    onMonthChange: ((Int, Int) -> Unit)? = null // year, month (1-12)
+    today: String = CalendarMonth.today()
 ) {
-    val periodDaysSet = remember(periodDays) { periodDays.toSet() }
-    val fertilityDaysSet = remember(fertilityDays) { fertilityDays.toSet() }
+    val daysByDate = remember(days) { days.associateBy { it.date } }
+    val displayCalendar = remember(month) { CalendarMonth.toCalendar(month) }
+    val monthLabel = remember(month) { CalendarMonth.label(month) }
+    val currentMonth = remember { CalendarMonth.current() }
 
-    var displayMonth by remember { mutableStateOf(0) } // 0 = mois courant, -1 = mois précédent, etc.
-
-    val calendar = remember { Calendar.getInstance(Locale.US) }
-    val monthYearFormat = remember { SimpleDateFormat("MMMM yyyy", Locale.getDefault()) }
-    val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
-
-    // Calculer le mois affiché
-    val displayCalendar = calendar.clone() as Calendar
-    displayCalendar.add(Calendar.MONTH, displayMonth)
-    displayCalendar.set(Calendar.DAY_OF_MONTH, 1)
-
-    val monthName = monthYearFormat.format(displayCalendar.time).replaceFirstChar { it.uppercase() }
     val daysInMonth = displayCalendar.getActualMaximum(Calendar.DAY_OF_MONTH)
-    val firstDayOfWeek = (displayCalendar.get(Calendar.DAY_OF_WEEK) + 5) % 7 // 0 = Lundi
+    // Calendar.DAY_OF_WEEK : dimanche = 1. La semaine commence le lundi.
+    val firstDayOffset = (displayCalendar.get(Calendar.DAY_OF_WEEK) + 5) % 7
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // Header avec navigation
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 16.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = { displayMonth-- }) {
-                Icon(Icons.Default.ChevronLeft, contentDescription = "Mois précédent", tint = MaterialTheme.colorScheme.onSurface)
+            IconButton(onClick = { onMonthChange(CalendarMonth.shift(month, -1)) }) {
+                Icon(
+                    Icons.Default.ChevronLeft,
+                    contentDescription = "Mois précédent",
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
             }
             Text(
-                text = monthName,
+                text = monthLabel,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { heading() }
             )
-            IconButton(onClick = { displayMonth++ }) {
-                Icon(Icons.Default.ChevronRight, contentDescription = "Mois suivant", tint = MaterialTheme.colorScheme.onSurface)
-            }
-        }
-
-        // Notifier le changement de mois
-        LaunchedEffect(displayMonth) {
-            onMonthChange?.invoke(displayCalendar.get(Calendar.YEAR), displayCalendar.get(Calendar.MONTH) + 1)
-        }
-
-        // En-tête des jours
-        Row(modifier = Modifier.fillMaxWidth()) {
-            listOf("L", "M", "M", "J", "V", "S", "D").forEach { day ->
-                Text(
-                    text = day,
-                    modifier = Modifier.weight(1f),
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.Gray
+            IconButton(onClick = { onMonthChange(CalendarMonth.shift(month, 1)) }) {
+                Icon(
+                    Icons.Default.ChevronRight,
+                    contentDescription = "Mois suivant",
+                    tint = MaterialTheme.colorScheme.onSurface
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        if (month != currentMonth) {
+            TextButton(
+                onClick = { onMonthChange(currentMonth) },
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            ) {
+                Text("Revenir à aujourd'hui")
+            }
+        }
+
+        Row(modifier = Modifier.fillMaxWidth()) {
+            // Une lettre suffit : l'en-tête reste lisible avec une police agrandie.
+            listOf("L", "M", "M", "J", "V", "S", "D").forEachIndexed { index, day ->
+                Text(
+                    text = day,
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics {
+                            contentDescription = WEEKDAYS_FR[index]
+                        },
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
 
         var dayCounter = 1
-        for (week in 0..5) {
+        var week = 0
+        while (dayCounter <= daysInMonth && week < 6) {
             Row(modifier = Modifier.fillMaxWidth()) {
                 for (dayOfWeek in 0..6) {
-                    if ((week == 0 && dayOfWeek < firstDayOfWeek) || dayCounter > daysInMonth) {
+                    if ((week == 0 && dayOfWeek < firstDayOffset) || dayCounter > daysInMonth) {
                         Spacer(modifier = Modifier.weight(1f))
                     } else {
                         displayCalendar.set(Calendar.DAY_OF_MONTH, dayCounter)
-                        val dateStr = dateFormat.format(displayCalendar.time)
-
+                        val date = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                            .format(displayCalendar.time)
+                        val state = daysByDate[date]
                         DayItem(
                             day = dayCounter,
-                            isPeriod = periodDaysSet.contains(dateStr),
-                            isFertile = fertilityDaysSet.contains(dateStr),
+                            date = date,
+                            state = state,
+                            isToday = date == today,
+                            isSelected = date == selectedDate,
+                            onClick = { onDaySelected(date) },
                             modifier = Modifier.weight(1f)
                         )
                         dayCounter++
                     }
                 }
             }
-            if (dayCounter > daysInMonth) break
+            week++
         }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        CalendarLegend()
+        Spacer(modifier = Modifier.height(12.dp))
+        CalendarDayDetail(date = selectedDate, day = selectedDate?.let(daysByDate::get))
     }
 }
 
 @Composable
 fun DayItem(
     day: Int,
-    isPeriod: Boolean,
-    isFertile: Boolean,
+    date: String,
+    state: CalendarDay?,
+    isToday: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier.aspectRatio(1f),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+    val description = remember(date, state, isToday, isSelected) {
+        buildDayDescription(date, state, isToday, isSelected)
+    }
+    val background = when {
+        isSelected -> MaterialTheme.colorScheme.primaryContainer
+        isToday -> MaterialTheme.colorScheme.surfaceVariant
+        else -> Color.Transparent
+    }
+    val borderColor = when {
+        isSelected -> MaterialTheme.colorScheme.primary
+        isToday -> MaterialTheme.colorScheme.outline
+        else -> Color.Transparent
+    }
+
+    Box(
+        modifier = modifier
+            .aspectRatio(1f)
+            .padding(2.dp)
+            .minimumInteractiveComponentSize()
+            .then(
+                if (borderColor == Color.Transparent) {
+                    Modifier
+                } else {
+                    Modifier.border(
+                        width = if (isSelected) 2.dp else 1.dp,
+                        color = borderColor,
+                        shape = CircleShape
+                    )
+                }
+            )
+            .clip(CircleShape)
+            .background(background)
+            .clickable(onClickLabel = "Sélectionner ce jour", onClick = onClick)
+            .clearAndSetSemantics {
+                contentDescription = description
+                role = Role.Button
+                selected = isSelected
+                onClick(label = "Sélectionner ce jour") {
+                    onClick()
+                    true
+                }
+            },
+        contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = day.toString(),
-            fontSize = 14.sp,
-            fontWeight = if (isPeriod) FontWeight.Bold else FontWeight.Normal
-        )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            modifier = Modifier.padding(top = 2.dp)
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            if (isPeriod) Box(modifier = Modifier.size(6.dp).background(Color(0xFF913131), CircleShape))
-            if (isFertile) Box(modifier = Modifier.size(6.dp).background(Color(0xFFFFD54F), CircleShape))
+            Text(
+                text = day.toString(),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (isSelected || state?.isActualPeriod == true) {
+                    FontWeight.Bold
+                } else {
+                    FontWeight.Normal
+                },
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.padding(top = 2.dp)
+            ) {
+                when {
+                    state?.isActualPeriod == true -> ActualPeriodMarker(tag = "calendar-marker-period")
+                    state?.isPredictedPeriod == true -> PredictedPeriodMarker(tag = "calendar-marker-predicted")
+                }
+                if (state?.isFertile == true && state?.isOvulation != true) {
+                    FertileMarker(tag = "calendar-marker-fertile")
+                }
+                if (state?.isOvulation == true) {
+                    OvulationMarker(tag = "calendar-marker-ovulation")
+                }
+            }
         }
     }
 }
+
+@Composable
+fun CalendarLegend(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            LegendItem(label = "Règles constatées") { ActualPeriodMarker() }
+            LegendItem(label = "Règles prévues") { PredictedPeriodMarker() }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            LegendItem(label = "Fertile") { FertileMarker() }
+            LegendItem(label = "Ovulation") { OvulationMarker() }
+        }
+    }
+}
+
+@Composable
+private fun LegendItem(label: String, marker: @Composable () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.semantics(mergeDescendants = true) { }
+    ) {
+        marker()
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+fun CalendarDayDetail(
+    date: String?,
+    day: CalendarDay?,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (date == null) {
+            Text(
+                text = "Touchez un jour pour afficher son détail.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            return@Column
+        }
+
+        Text(
+            text = formatLongDate(date),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        val details = remember(day) { describeDay(day) }
+        if (details.isEmpty()) {
+            Text(
+                text = "Aucune donnée enregistrée pour ce jour.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            details.forEach { detail ->
+                Text(
+                    text = "• ${detail.replaceFirstChar { it.titlecase(Locale.getDefault()) }}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ActualPeriodMarker(tag: String? = null) {
+    Canvas(
+        modifier = Modifier
+            .size(7.dp)
+            .then(tag?.let { Modifier.testTag(it) } ?: Modifier)
+    ) {
+        drawCircle(color = Color(0xFF8E3B5E))
+    }
+}
+
+@Composable
+fun PredictedPeriodMarker(tag: String? = null) {
+    Canvas(
+        modifier = Modifier
+            .size(7.dp)
+            .then(tag?.let { Modifier.testTag(it) } ?: Modifier)
+    ) {
+        drawCircle(
+            color = Color(0xFF8E3B5E),
+            radius = size.minDimension / 2 - 1.dp.toPx(),
+            style = Stroke(width = 1.4.dp.toPx())
+        )
+    }
+}
+
+@Composable
+fun FertileMarker(tag: String? = null) {
+    Canvas(
+        modifier = Modifier
+            .size(7.dp)
+            .then(tag?.let { Modifier.testTag(it) } ?: Modifier)
+    ) {
+        drawRect(
+            color = Color(0xFF5C7C64),
+            topLeft = Offset(0.5.dp.toPx(), 0.5.dp.toPx()),
+            size = Size(size.width - 1.dp.toPx(), size.height - 1.dp.toPx())
+        )
+    }
+}
+
+@Composable
+fun OvulationMarker(tag: String? = null) {
+    Canvas(
+        modifier = Modifier
+            .size(8.dp)
+            .then(tag?.let { Modifier.testTag(it) } ?: Modifier)
+    ) {
+        val path = Path().apply {
+            moveTo(size.width / 2, 0f)
+            lineTo(size.width, size.height / 2)
+            lineTo(size.width / 2, size.height)
+            lineTo(0f, size.height / 2)
+            close()
+        }
+        drawPath(path = path, color = Color(0xFF924A33))
+    }
+}
+
+private fun buildDayDescription(
+    date: String,
+    state: CalendarDay?,
+    isToday: Boolean,
+    isSelected: Boolean
+): String {
+    val labels = describeDay(state)
+    val prefix = formatLongDate(date)
+    val parts = buildList {
+        add(prefix)
+        addAll(labels)
+        if (isToday) add("aujourd'hui")
+        if (isSelected) add("sélectionné")
+    }
+    return parts.joinToString(", ")
+}
+
+private fun describeDay(state: CalendarDay?): List<String> {
+    if (state == null) return emptyList()
+    return when (state.type) {
+        CalendarDayType.ACTUAL_PERIOD -> buildList {
+            add("règles constatées")
+            flowLabel(state.flow)?.let(::add)
+        }
+        CalendarDayType.ACTUAL_LOGGED -> listOf("jour suivi, sans saignement")
+        CalendarDayType.PREDICTED_PERIOD -> listOf("règles prévues, estimation")
+        CalendarDayType.OVULATION -> listOf("ovulation prévue, estimation")
+        CalendarDayType.FERTILE -> listOf("jour fertile, estimation")
+        CalendarDayType.NEUTRAL -> emptyList()
+    }
+}
+
+private fun flowLabel(flow: String?): String? = when (flow) {
+    "SPOTTING" -> "flux très léger"
+    "LIGHT" -> "flux léger"
+    "MEDIUM" -> "flux moyen"
+    "HEAVY" -> "flux abondant"
+    else -> null
+}
+
+private fun formatLongDate(date: String): String {
+    val locale = Locale.getDefault()
+    val value = runCatching {
+        val parser = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+        val parsed: Date = parser.parse(date) ?: return@runCatching date
+        SimpleDateFormat("EEEE d MMMM yyyy", locale).format(parsed)
+    }.getOrDefault(date)
+    return value.replaceFirstChar { it.titlecase(locale) }
+}
+
+private val WEEKDAYS_FR = listOf(
+    "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"
+)

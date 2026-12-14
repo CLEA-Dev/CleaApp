@@ -15,6 +15,7 @@ import com.drcmind.cleaapp.domain.model.*
 import com.drcmind.cleaapp.domain.prediction.CompletedCycleInput
 import com.drcmind.cleaapp.domain.prediction.PredictionEngine
 import com.drcmind.cleaapp.domain.repository.MenstrualRepository
+import kotlinx.coroutines.CancellationException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -190,6 +191,137 @@ class MenstrualRepositoryImpl(
                 buildOfflineDashboard()?.let { Result.success(it) } ?: Result.failure(failure)
             }
         }
+    }
+
+    override suspend fun getCalendar(month: String): Result<List<CalendarDay>> {
+        val normalized = CalendarMonth.normalize(month)
+        return try {
+            val remote = api.getCalendar(normalized).days
+                .map { it.toDomain() }
+                .filter { it.date.startsWith("$normalized-") }
+                .sortedBy { it.date }
+            // Le serveur fait foi : un mois vide efface aussi le cache local.
+            persistCalendarMonth(normalized, remote)
+            Result.success(remote)
+        } catch (e: Exception) {
+            // Le changement de mois annule le chargement précédent : ce n'est
+            // pas une panne, il faut laisser la coroutine s'arrêter.
+            if (e is CancellationException) throw e
+            val failure = e.toApiException()
+            if (!isOfflineFailure(failure)) {
+                Result.failure(failure)
+            } else {
+                val cached = runCatching { dao.getCalendarDays(normalized) }
+                    .getOrDefault(emptyList())
+                    .map { it.toDomain() }
+                when {
+                    cached.isNotEmpty() -> Result.success(cached)
+                    else -> buildLocalCalendar(normalized)
+                        ?.let { Result.success(it) }
+                        ?: Result.failure(failure)
+                }
+            }
+        }
+    }
+
+    private suspend fun persistCalendarMonth(month: String, days: List<CalendarDay>) {
+        runCatching {
+            dao.replaceCalendarMonth(month, days.map { it.toEntity(month) })
+        }
+    }
+
+    /**
+     * Replie le mois sur les données déjà présentes sur l'appareil : jours du
+     * cycle actif (seuls les flux réels comptent, #11) et projection issue de
+     * la prédiction en cache. Retourne `null` si aucune source locale n'existe.
+     */
+    private suspend fun buildLocalCalendar(month: String): List<CalendarDay>? {
+        val active = dao.getActiveCycle(CycleStatus.ACTIVE)
+        val activeDays = if (active != null) {
+            dao.getActiveCycleDays(CycleStatus.ACTIVE)
+        } else {
+            emptyList()
+        }
+        val prediction = cachedPrediction()
+        if (active == null && prediction == null) return null
+
+        val byDate = linkedMapOf<String, CalendarDay>()
+
+        prediction?.let { value ->
+            datesForMonth(value.predictedPeriodStart, value.predictedPeriodEnd, month)
+                .forEach { date ->
+                    if (date !in byDate) {
+                        byDate[date] = CalendarDay(
+                            date = date,
+                            type = CalendarDayType.PREDICTED_PERIOD,
+                            source = "local",
+                            isPeriod = true
+                        )
+                    }
+                }
+            if (value.predictedOvulation.startsWith("$month-")) {
+                byDate[value.predictedOvulation] = CalendarDay(
+                    date = value.predictedOvulation,
+                    type = CalendarDayType.OVULATION,
+                    source = "local",
+                    isFertile = true,
+                    isOvulation = true
+                )
+            }
+            datesForMonth(value.fertilityStart, value.fertilityEnd, month)
+                .forEach { date ->
+                    if (date !in byDate) {
+                        byDate[date] = CalendarDay(
+                            date = date,
+                            type = CalendarDayType.FERTILE,
+                            source = "local",
+                            isFertile = true
+                        )
+                    }
+                }
+        }
+
+        activeDays
+            .filter { it.date.startsWith("$month-") }
+            .forEach { day ->
+                val hasFlow = day.flow.isNotBlank() && day.flow != "NONE"
+                byDate[day.date] = CalendarDay(
+                    date = day.date,
+                    type = if (hasFlow) CalendarDayType.ACTUAL_PERIOD else CalendarDayType.ACTUAL_LOGGED,
+                    source = "local",
+                    isPeriod = hasFlow,
+                    cycleId = active?.id,
+                    cycleDayId = day.id,
+                    flow = day.flow
+                )
+            }
+
+        val days = byDate.values.sortedBy { it.date }
+        persistCalendarMonth(month, days)
+        return days
+    }
+
+    private fun datesForMonth(start: String, end: String, month: String): List<String> {
+        val format = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+            isLenient = false
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        }
+        val startDate = runCatching { format.parse(start) }.getOrNull() ?: return emptyList()
+        val endDate = runCatching { format.parse(end) }.getOrNull() ?: return emptyList()
+        if (endDate.before(startDate)) return emptyList()
+
+        val calendar = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+            time = startDate
+        }
+        val dates = mutableListOf<String>()
+        var guard = 0
+        while (!calendar.time.after(endDate) && guard < 366) {
+            val value = format.format(calendar.time)
+            if (value.startsWith("$month-")) dates += value
+            calendar.add(java.util.Calendar.DAY_OF_MONTH, 1)
+            guard++
+        }
+        return dates
     }
 
     /**

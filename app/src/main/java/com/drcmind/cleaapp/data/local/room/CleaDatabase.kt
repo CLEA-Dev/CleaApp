@@ -11,9 +11,10 @@ import com.drcmind.cleaapp.data.local.room.entity.*
         DayEntity::class,
         SymptomEntity::class,
         DaySymptomCrossRef::class,
-        PredictionEntity::class
+        PredictionEntity::class,
+        CalendarDayEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class CleaDatabase : RoomDatabase() {

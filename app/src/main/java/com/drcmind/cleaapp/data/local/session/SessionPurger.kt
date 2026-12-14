@@ -31,6 +31,7 @@ class SessionPurger(
 
         // Données de santé locales, dans l'ordre des clés étrangères.
         runCatching {
+            dao.clearCalendar()
             dao.clearPrediction()
             dao.clearDaySymptoms()
             dao.clearDays()
