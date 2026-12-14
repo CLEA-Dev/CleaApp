@@ -2,6 +2,7 @@ package com.drcmind.cleaapp.data.mapper
 
 import com.drcmind.cleaapp.data.local.room.entity.CycleEntity
 import com.drcmind.cleaapp.data.local.room.entity.DayEntity
+import com.drcmind.cleaapp.data.local.room.entity.PredictionEntity
 import com.drcmind.cleaapp.data.local.room.entity.SymptomEntity
 import com.drcmind.cleaapp.data.remote.dto.*
 import com.drcmind.cleaapp.domain.model.*
@@ -67,7 +68,12 @@ fun PredictionDto.toDomain(): Prediction? {
         predictedOvulation = ovulation,
         fertilityStart = fertilityStart ?: "",
         fertilityEnd = fertilityEnd ?: "",
-        confidence = confidence ?: 0f
+        confidence = confidence ?: 0f,
+        medianCycleLength = medianCycleLength,
+        lutealPhaseLength = lutealPhaseLength ?: 14,
+        method = PredictionMethod.fromWire(method),
+        source = PredictionSource.REMOTE,
+        calculatedAt = calculatedAt
     )
 }
 
@@ -82,10 +88,16 @@ fun StatisticsDto.toDomain(): MenstrualStats {
 }
 
 fun DashboardDto.toDomain(): MenstrualDashboard {
+    val stats = statistics?.toDomain() ?: MenstrualStats(0, 0, 0, 0)
+    val prediction = predictions?.toDomain()?.copy(
+        // Le dashboard ne détaille pas l'échantillon : le compteur de cycles
+        // complétés est la meilleure approximation disponible.
+        sampleSize = stats.completedCyclesCount
+    )
     return MenstrualDashboard(
         activeCycle = activeCycle?.toDomain(),
-        predictions = predictions?.toDomain(),
-        stats = statistics?.toDomain() ?: MenstrualStats(0, 0, 0, 0)
+        predictions = prediction,
+        stats = stats
     )
 }
 
@@ -165,5 +177,64 @@ fun SymptomEntity.toDomain(): Symptom {
         slug = slug,
         description = description,
         icon = icon
+    )
+}
+
+// --- Prediction cache (#31) ---
+
+/**
+ * Relit le cache en distinguant l'origine : une prédiction calculée par l'API
+ * puis relue devient [PredictionSource.CACHE] ; une estimation produite sur
+ * l'appareil reste [PredictionSource.LOCAL] pour que l'UI l'annonce.
+ */
+fun PredictionEntity.toDomain(): Prediction {
+    return Prediction(
+        averageCycleLength = averageCycleLength,
+        averagePeriodLength = averagePeriodLength,
+        cycleVariation = cycleVariation,
+        predictedPeriodStart = predictedPeriodStart,
+        predictedPeriodEnd = predictedPeriodEnd,
+        predictedOvulation = predictedOvulation,
+        fertilityStart = fertilityStart,
+        fertilityEnd = fertilityEnd,
+        confidence = confidence,
+        medianCycleLength = medianCycleLength,
+        lutealPhaseLength = lutealPhaseLength,
+        method = PredictionMethod.fromWire(method),
+        sampleSize = sampleSize,
+        outliersExcluded = outliersExcluded,
+        source = if (source == PredictionSource.LOCAL.name) {
+            PredictionSource.LOCAL
+        } else {
+            PredictionSource.CACHE
+        },
+        calculatedAt = calculatedAt
+    )
+}
+
+fun Prediction.toEntity(now: Long = System.currentTimeMillis()): PredictionEntity {
+    return PredictionEntity(
+        averageCycleLength = averageCycleLength,
+        averagePeriodLength = averagePeriodLength,
+        medianCycleLength = medianCycleLength,
+        lutealPhaseLength = lutealPhaseLength,
+        method = method?.wireName,
+        cycleVariation = cycleVariation,
+        predictedPeriodStart = predictedPeriodStart,
+        predictedPeriodEnd = predictedPeriodEnd,
+        predictedOvulation = predictedOvulation,
+        fertilityStart = fertilityStart,
+        fertilityEnd = fertilityEnd,
+        confidence = confidence,
+        sampleSize = sampleSize,
+        outliersExcluded = outliersExcluded,
+        // On ne persiste jamais CACHE : c'est un état de lecture.
+        source = if (source == PredictionSource.LOCAL) {
+            PredictionSource.LOCAL.name
+        } else {
+            PredictionSource.REMOTE.name
+        },
+        calculatedAt = calculatedAt,
+        updatedAt = now
     )
 }

@@ -11,6 +11,7 @@ import com.drcmind.cleaapp.data.local.room.dao.MenstrualDao
 import com.drcmind.cleaapp.data.local.room.entity.CycleEntity
 import com.drcmind.cleaapp.data.local.room.entity.DayEntity
 import com.drcmind.cleaapp.data.local.room.entity.DaySymptomCrossRef
+import com.drcmind.cleaapp.data.local.room.entity.PredictionEntity
 import com.drcmind.cleaapp.data.local.room.entity.SymptomEntity
 import com.drcmind.cleaapp.data.local.session.SessionCookieStorage
 import com.drcmind.cleaapp.data.remote.api.AuthApi
@@ -93,6 +94,7 @@ class SessionPurgeTest {
         assertEquals(emptyList<DayEntity>(), dao.getDaysForCycle("c1"))
         assertEquals(emptyList<SymptomEntity>(), dao.getAllSymptoms())
         assertEquals(emptyList<SymptomEntity>(), dao.getSymptomsForDay("d1"))
+        assertNull("Le cache de prédictions doit être purgé", dao.getPrediction())
 
         assertNull(authDataStore.authToken.first())
         assertNull(authDataStore.userName.first())
@@ -127,6 +129,7 @@ class SessionPurgeTest {
         assertEquals(emptyList<CycleEntity>(), dao.getAllCycles())
         assertNull(authDataStore.authToken.first())
         assertNull(authDataStore.userName.first())
+        assertNull(dao.getPrediction())
 
         client.close()
     }
@@ -161,5 +164,26 @@ class SessionPurgeTest {
             listOf(SymptomEntity(id = "s1", name = "Crampes", slug = "crampes", description = null, icon = "cramp"))
         )
         dao.insertDaySymptomCrossRef(listOf(DaySymptomCrossRef(dayId = "d1", symptomId = "s1")))
+        dao.upsertPrediction(
+            PredictionEntity(
+                averageCycleLength = 28,
+                averagePeriodLength = 5,
+                medianCycleLength = 28,
+                lutealPhaseLength = 14,
+                method = "median",
+                cycleVariation = 0,
+                predictedPeriodStart = "2026-12-29",
+                predictedPeriodEnd = "2027-01-02",
+                predictedOvulation = "2026-12-15",
+                fertilityStart = "2026-12-10",
+                fertilityEnd = "2026-12-16",
+                confidence = 90f,
+                sampleSize = 4,
+                outliersExcluded = 0,
+                source = "REMOTE",
+                calculatedAt = null,
+                updatedAt = 1_000L
+            )
+        )
     }
 }

@@ -114,6 +114,7 @@ class EncryptedDatabaseFactory(
         val factory = SupportOpenHelperFactory(passphrase.toByteArray(Charsets.UTF_8))
         return Room.databaseBuilder(context, CleaDatabase::class.java, databaseName)
             .openHelperFactory(factory)
+            .addMigrations(*ALL_MIGRATIONS)
             .build()
     }
 

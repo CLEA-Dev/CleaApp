@@ -52,9 +52,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.drcmind.cleaapp.domain.model.PredictionSource
 import com.drcmind.cleaapp.domain.model.getCurrentDay
 import com.drcmind.cleaapp.domain.model.getFertilityRange
 import com.drcmind.cleaapp.domain.model.getPhaseName
+import com.drcmind.cleaapp.domain.model.uncertaintyNote
 import com.drcmind.cleaapp.ui.components.CleaLogo
 import com.drcmind.cleaapp.ui.menstrual.components.ActionSmallCard
 import com.drcmind.cleaapp.ui.menstrual.components.AddLogBottomSheet
@@ -220,8 +222,10 @@ fun MenstrualDashboardScreen(
                                 dashboard.predictions?.let { pred ->
                                     PredictionBanner(
                                         text = "Prochaines règles le ${pred.predictedPeriodStart}",
-                                        subText = "Fenêtre de fertilité identifiée",
-                                        confidence = pred.confidence
+                                        subText = "Fenêtre fertile du ${pred.fertilityStart} au ${pred.fertilityEnd}",
+                                        confidence = pred.confidence,
+                                        note = pred.uncertaintyNote(),
+                                        isOffline = pred.source != PredictionSource.REMOTE
                                     )
                                 }
                                 

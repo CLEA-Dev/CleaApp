@@ -12,11 +12,19 @@ import com.drcmind.cleaapp.data.remote.dto.CycleDayRequestDto
 import com.drcmind.cleaapp.data.remote.dto.UpdateCycleRequestDto
 import com.drcmind.cleaapp.data.remote.toApiException
 import com.drcmind.cleaapp.domain.model.*
+import com.drcmind.cleaapp.domain.prediction.CompletedCycleInput
+import com.drcmind.cleaapp.domain.prediction.PredictionEngine
 import com.drcmind.cleaapp.domain.repository.MenstrualRepository
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MenstrualRepositoryImpl(
     private val api: MenstrualApiService,
-    private val dao: MenstrualDao
+    private val dao: MenstrualDao,
+    private val todayProvider: () -> String = {
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    }
 ) : MenstrualRepository {
 
     override suspend fun getCycles(): Result<List<MenstrualCycle>> = try {
@@ -147,59 +155,153 @@ class MenstrualRepositoryImpl(
         Result.success(dao.getAllSymptoms().map { it.toDomain() })
     }
 
-    override suspend fun getPredictions(): Result<Prediction> = try {
-        api.getPredictions().toDomain()
-            ?.let { Result.success(it) }
-            ?: Result.failure(
-                ApiException(
-                    ApiError(
-                        message = "Les prédictions ne sont pas encore disponibles.",
-                        kind = ApiErrorKind.SERVER
-                    )
-                )
-            )
-    } catch (e: Exception) {
-        Result.failure(e.toApiException())
+    override suspend fun getPredictions(): Result<Prediction> {
+        return try {
+            val prediction = api.getPredictions().toDomain()
+            if (prediction != null) {
+                persistPrediction(prediction)
+                Result.success(prediction)
+            } else {
+                // Réponse vide : le back-end a supprimé la prédiction. Ne pas
+                // ressusciter une estimation locale obsolète.
+                clearPredictionCache()
+                Result.failure(predictionsUnavailable())
+            }
+        } catch (e: Exception) {
+            val failure = e.toApiException()
+            val fallback = fallbackPrediction(failure)
+            if (fallback != null) Result.success(fallback) else Result.failure(failure)
+        }
     }
 
-    override suspend fun getDashboard(): Result<MenstrualDashboard> = try {
-        val remote = api.getDashboard()
-        remote.activeCycle?.let { dao.insertCycle(it.toEntity()) }
-        remote.activeCycle?.cycleDays?.map { it.toEntity() }?.let { dao.insertDays(it) }
-        Result.success(remote.toDomain())
-    } catch (e: Exception) {
-        // Repli hors ligne : construire le dashboard depuis le cache local.
-        val failure = e.toApiException()
+    override suspend fun getDashboard(): Result<MenstrualDashboard> {
+        return try {
+            val remote = api.getDashboard()
+            remote.activeCycle?.let { dao.insertCycle(it.toEntity()) }
+            remote.activeCycle?.cycleDays?.map { it.toEntity() }?.let { dao.insertDays(it) }
+            val dashboard = remote.toDomain()
+            dashboard.predictions?.let { persistPrediction(it) } ?: clearPredictionCache()
+            Result.success(dashboard)
+        } catch (e: Exception) {
+            val failure = e.toApiException()
+            if (!isOfflineFailure(failure)) {
+                Result.failure(failure)
+            } else {
+                buildOfflineDashboard()?.let { Result.success(it) } ?: Result.failure(failure)
+            }
+        }
+    }
+
+    /**
+     * Repli uniquement pour une panne réseau/serveur. Un 401/403/422 doit
+     * remonter tel quel : masquer une erreur d'autorisation derrière un cache
+     * donnerait une fausse impression de session valide.
+     */
+    private fun isOfflineFailure(failure: ApiException): Boolean =
+        failure.error.kind in setOf(
+            ApiErrorKind.NETWORK,
+            ApiErrorKind.TIMEOUT,
+            ApiErrorKind.SERVER
+        )
+
+    private suspend fun fallbackPrediction(failure: ApiException): Prediction? {
+        if (!isOfflineFailure(failure)) return null
+        return cachedPrediction() ?: computeLocalPrediction()
+    }
+
+    private suspend fun buildOfflineDashboard(): MenstrualDashboard? {
         val activeCycleEntity = dao.getActiveCycle(CycleStatus.ACTIVE)
         val activeCycle = activeCycleEntity?.let { cycle ->
             val days = dao.getActiveCycleDays(CycleStatus.ACTIVE)
             cycle.toDomain(days.map { it.toDomain() })
         }
         val completedCycles = dao.getCompletedCycles(CycleStatus.COMPLETED)
-        val stats = if (completedCycles.isNotEmpty()) {
-            val lengths = completedCycles.mapNotNull { it.cycleLength }.filter { it > 0 }
-            val periodLengths = completedCycles.mapNotNull { it.periodLength }.filter { it > 0 }
+        if (activeCycle == null && completedCycles.isEmpty()) return null
+
+        // Une prédiction synchronisée est plus fiable qu'un recalcul local :
+        // on ne recalcule qu'en son absence.
+        val prediction = cachedPrediction() ?: computeLocalPrediction()
+        val stats = if (prediction != null) {
             MenstrualStats(
-                completedCyclesCount = completedCycles.size,
-                averageCycleLength = if (lengths.isNotEmpty()) lengths.average().toInt() else 28,
-                averagePeriodLength = if (periodLengths.isNotEmpty()) periodLengths.average().toInt() else 5,
-                cycleVariation = if (lengths.size > 1) (lengths.maxOrNull()!! - lengths.minOrNull()!!) else 0
+                completedCyclesCount = prediction.sampleSize,
+                averageCycleLength = prediction.averageCycleLength,
+                averagePeriodLength = prediction.averagePeriodLength,
+                cycleVariation = prediction.cycleVariation
             )
         } else {
-            MenstrualStats(0, 28, 5, 0)
+            computeLocalStats(completedCycles)
         }
 
-        if (activeCycle == null && completedCycles.isEmpty()) {
-            // Aucune donnée locale à afficher : l'échec (déjà traduit) est utile.
-            Result.failure(failure)
-        } else {
-            Result.success(
-                MenstrualDashboard(
-                    activeCycle = activeCycle,
-                    predictions = null, // Prédictions recalculées hors ligne dans #31
-                    stats = stats
-                )
-            )
-        }
+        return MenstrualDashboard(
+            activeCycle = activeCycle,
+            predictions = prediction,
+            stats = stats
+        )
     }
+
+    private suspend fun cachedPrediction(): Prediction? =
+        runCatching { dao.getPrediction()?.toDomain() }.getOrNull()
+
+    /**
+     * Recalcule hors ligne à partir des cycles déjà synchronisés (#31), avec la
+     * même formule que le back-end. Le résultat est persisté pour rester
+     * disponible à la prochaine ouverture, et marqué [PredictionSource.LOCAL].
+     */
+    private suspend fun computeLocalPrediction(): Prediction? {
+        val completed = dao.getCompletedCycles(CycleStatus.COMPLETED)
+        if (completed.isEmpty()) return null
+
+        val active = dao.getActiveCycle(CycleStatus.ACTIVE)
+        val luteal = cachedPrediction()?.lutealPhaseLength
+            ?: PredictionEngine.DEFAULT_LUTEAL_PHASE_LENGTH
+
+        val prediction = PredictionEngine.predict(
+            completedCycles = completed.map {
+                CompletedCycleInput(
+                    startDate = it.startDate,
+                    cycleLength = it.cycleLength,
+                    periodLength = it.periodLength
+                )
+            },
+            referenceStartDate = active?.startDate,
+            lutealPhaseLength = luteal,
+            today = today()
+        ) ?: return null
+
+        persistPrediction(prediction)
+        return prediction
+    }
+
+    private fun computeLocalStats(
+        completedCycles: List<com.drcmind.cleaapp.data.local.room.entity.CycleEntity>
+    ): MenstrualStats {
+        if (completedCycles.isEmpty()) return MenstrualStats(0, 28, 5, 0)
+        val lengths = completedCycles.mapNotNull { it.cycleLength }.filter { it > 0 }
+        val periodLengths = completedCycles.mapNotNull { it.periodLength }.filter { it > 0 }
+        return MenstrualStats(
+            completedCyclesCount = completedCycles.size,
+            averageCycleLength = if (lengths.isNotEmpty()) lengths.average().toInt() else 28,
+            averagePeriodLength = if (periodLengths.isNotEmpty()) periodLengths.average().toInt() else 5,
+            cycleVariation = if (lengths.size > 1) lengths.max() - lengths.min() else 0
+        )
+    }
+
+    private suspend fun persistPrediction(prediction: Prediction) {
+        // Le cache est un accélérateur, pas une condition de succès : une
+        // écriture locale qui échoue ne doit pas casser l'écran.
+        runCatching { dao.upsertPrediction(prediction.toEntity()) }
+    }
+
+    private suspend fun clearPredictionCache() {
+        runCatching { dao.clearPrediction() }
+    }
+
+    private fun predictionsUnavailable(): ApiException = ApiException(
+        ApiError(
+            message = "Les prédictions ne sont pas encore disponibles.",
+            kind = ApiErrorKind.SERVER
+        )
+    )
+
+    private fun today(): String = todayProvider()
 }

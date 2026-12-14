@@ -1,0 +1,19 @@
+{
+    "id": "01jvfr9z4y6k7x2m3n8p0qw5tg",
+    "user_id": "01jvfr9z4y6k7x2m3n8p0qw5ta",
+    "average_cycle_length": 29,
+    "average_period_length": 5,
+    "median_cycle_length": 28,
+    "luteal_phase_length": 14,
+    "method": "median_robust",
+    "cycle_variation": 2,
+    "predicted_period_start": "2026-08-26",
+    "predicted_period_end": "2026-08-30",
+    "predicted_ovulation": "2026-08-12",
+    "fertility_start": "2026-08-07",
+    "fertility_end": "2026-08-13",
+    "confidence": 83.5,
+    "calculated_at": "2026-07-20T10:00:00.000000Z",
+    "created_at": "2026-07-20T10:00:00.000000Z",
+    "updated_at": "2026-07-20T10:00:00.000000Z"
+}
