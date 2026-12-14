@@ -45,6 +45,30 @@ data class Symptom(
     val icon: String?
 )
 
+/** Méthode de calcul renvoyée par l'API (`mean`, `median`, `median_robust`). */
+enum class PredictionMethod(val wireName: String) {
+    MEAN("mean"),
+    MEDIAN("median"),
+    MEDIAN_ROBUST("median_robust");
+
+    companion object {
+        fun fromWire(value: String?): PredictionMethod? =
+            entries.firstOrNull { it.wireName == value }
+    }
+}
+
+/**
+ * Provenance d'une prédiction :
+ * - [REMOTE] : calculée par le back-end et reçue à l'instant ;
+ * - [CACHE] : dernière prédiction synchronisée, relue hors ligne ;
+ * - [LOCAL] : recalculée sur l'appareil faute de réseau.
+ */
+enum class PredictionSource {
+    REMOTE,
+    CACHE,
+    LOCAL
+}
+
 data class Prediction(
     val averageCycleLength: Int,
     val averagePeriodLength: Int,
@@ -54,8 +78,43 @@ data class Prediction(
     val predictedOvulation: String,
     val fertilityStart: String,
     val fertilityEnd: String,
-    val confidence: Float
+    val confidence: Float,
+    val medianCycleLength: Int? = null,
+    val lutealPhaseLength: Int = 14,
+    val method: PredictionMethod? = null,
+    /** Nombre de cycles complets utilisés pour le calcul. */
+    val sampleSize: Int = 0,
+    /** Cycles atypiques écartés par le calcul robuste. */
+    val outliersExcluded: Int = 0,
+    val source: PredictionSource = PredictionSource.REMOTE,
+    val calculatedAt: String? = null
 )
+
+/**
+ * Explique, en une phrase, sur quoi repose l'estimation et ce qui la limite.
+ * L'objectif (#31) est que l'incertitude soit visible, pas seulement un
+ * pourcentage de confiance sans contexte.
+ */
+fun Prediction.uncertaintyNote(): String {
+    val sample = when {
+        sampleSize <= 0 -> "Estimation basée sur votre historique"
+        sampleSize == 1 -> "Estimation basée sur 1 cycle : fiabilité limitée"
+        sampleSize < 3 -> "Estimation basée sur $sampleSize cycles : fiabilité limitée"
+        else -> "Estimation basée sur $sampleSize cycles"
+    }
+    val outliers = if (outliersExcluded > 0) {
+        val plural = if (outliersExcluded > 1) "cycles atypiques écartés" else "cycle atypique écarté"
+        " · $outliersExcluded $plural"
+    } else {
+        ""
+    }
+    val offline = when (source) {
+        PredictionSource.REMOTE -> ""
+        PredictionSource.CACHE -> " · dernière estimation synchronisée"
+        PredictionSource.LOCAL -> " · calcul hors ligne"
+    }
+    return sample + outliers + offline
+}
 
 fun Prediction.getFertilityRange(): List<String> {
     val dates = mutableListOf<String>()

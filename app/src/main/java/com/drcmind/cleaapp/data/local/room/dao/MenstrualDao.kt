@@ -70,6 +70,17 @@ interface MenstrualDao {
     """)
     suspend fun getSymptomsForDay(dayId: String): List<SymptomEntity>
 
+    // --- Prédictions (#31) ---
+    // Cache mono-ligne : la dernière prédiction connue, accessible hors ligne.
+    @Query("SELECT * FROM prediction_cache WHERE id = 1")
+    suspend fun getPrediction(): PredictionEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPrediction(prediction: PredictionEntity)
+
+    @Query("DELETE FROM prediction_cache")
+    suspend fun clearPrediction()
+
     // --- Purge de session (#15) ---
     // Ordre imposé par les clés étrangères : associations, jours, cycles, puis
     // catalogue. Les jours utilisent ON DELETE CASCADE côté Room, mais la purge

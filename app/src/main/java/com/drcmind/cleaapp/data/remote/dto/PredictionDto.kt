@@ -23,5 +23,6 @@ data class PredictionDto(
     @SerialName("predicted_ovulation") val predictedOvulation: String? = null,
     @SerialName("fertility_start") val fertilityStart: String? = null,
     @SerialName("fertility_end") val fertilityEnd: String? = null,
-    val confidence: Float? = null
+    val confidence: Float? = null,
+    @SerialName("calculated_at") val calculatedAt: String? = null
 )

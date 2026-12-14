@@ -65,12 +65,14 @@ fun PredictionBanner(
     text: String,
     subText: String,
     confidence: Float? = null,
+    note: String? = null,
+    isOffline: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = Color(0xFFFFD54F),
-        shape = RoundedCornerShape(100.dp)
+        shape = RoundedCornerShape(24.dp)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
@@ -78,7 +80,7 @@ fun PredictionBanner(
         ) {
             Icon(Icons.Default.WaterDrop, contentDescription = null, tint = Color(0xFF7B5E00), modifier = Modifier.size(24.dp))
             Spacer(modifier = Modifier.width(12.dp))
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(text = text, style = MaterialTheme.typography.titleSmall, color = Color(0xFF7B5E00), fontWeight = FontWeight.Bold)
                 Text(text = subText, style = MaterialTheme.typography.labelSmall, color = Color(0xFF7B5E00).copy(alpha = 0.8f))
                 confidence?.let { conf ->
@@ -88,6 +90,28 @@ fun PredictionBanner(
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFF7B5E00).copy(alpha = 0.7f),
                         modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+                note?.let { detail ->
+                    Text(
+                        text = detail,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF7B5E00).copy(alpha = 0.7f),
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+            }
+            if (isOffline) {
+                Surface(
+                    color = Color(0xFF7B5E00).copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(
+                        text = "Hors ligne",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF7B5E00),
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
             }
