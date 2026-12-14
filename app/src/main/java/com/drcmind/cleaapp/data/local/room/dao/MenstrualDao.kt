@@ -81,6 +81,26 @@ interface MenstrualDao {
     @Query("DELETE FROM prediction_cache")
     suspend fun clearPrediction()
 
+    // --- Calendrier (#11) ---
+    @Query("SELECT * FROM calendar_days WHERE month = :month ORDER BY date ASC")
+    suspend fun getCalendarDays(month: String): List<CalendarDayEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCalendarDays(days: List<CalendarDayEntity>)
+
+    @Query("DELETE FROM calendar_days WHERE month = :month")
+    suspend fun deleteCalendarMonth(month: String)
+
+    /**
+     * Remplace un mois sans toucher aux autres. Une réponse vide doit aussi
+     * effacer un cache obsolète : le serveur fait foi.
+     */
+    @Transaction
+    suspend fun replaceCalendarMonth(month: String, days: List<CalendarDayEntity>) {
+        deleteCalendarMonth(month)
+        if (days.isNotEmpty()) upsertCalendarDays(days)
+    }
+
     // --- Purge de session (#15) ---
     // Ordre imposé par les clés étrangères : associations, jours, cycles, puis
     // catalogue. Les jours utilisent ON DELETE CASCADE côté Room, mais la purge
@@ -97,4 +117,7 @@ interface MenstrualDao {
 
     @Query("DELETE FROM symptoms")
     suspend fun clearSymptoms()
+
+    @Query("DELETE FROM calendar_days")
+    suspend fun clearCalendar()
 }

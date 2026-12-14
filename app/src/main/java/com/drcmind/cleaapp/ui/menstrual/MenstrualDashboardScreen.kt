@@ -54,7 +54,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.drcmind.cleaapp.domain.model.PredictionSource
 import com.drcmind.cleaapp.domain.model.getCurrentDay
-import com.drcmind.cleaapp.domain.model.getFertilityRange
 import com.drcmind.cleaapp.domain.model.getPhaseName
 import com.drcmind.cleaapp.domain.model.uncertaintyNote
 import com.drcmind.cleaapp.ui.components.CleaLogo
@@ -150,7 +149,7 @@ fun MenstrualDashboardScreen(
         Box(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
             
             if (state.isLoading && dashboard == null) {
-                CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), color = Color(0xFF913131))
+                CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.primary)
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 340.dp),
@@ -208,7 +207,7 @@ fun MenstrualDashboardScreen(
                                 ?: dashboard.activeCycle.cycleLength
                                 ?: 28
                             val phase = dashboard.getPhaseName()
-                            
+
                             CycleStatusCard(
                                 day = currentDay,
                                 totalDays = totalDays,
@@ -216,31 +215,53 @@ fun MenstrualDashboardScreen(
                                 description = "Votre énergie est au sommet. Moment idéal pour briller et diriger."
                             )
                         }
+                    }
 
-                        item {
-                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                dashboard.predictions?.let { pred ->
-                                    PredictionBanner(
-                                        text = "Prochaines règles le ${pred.predictedPeriodStart}",
-                                        subText = "Fenêtre fertile du ${pred.fertilityStart} au ${pred.fertilityEnd}",
-                                        confidence = pred.confidence,
-                                        note = pred.uncertaintyNote(),
-                                        isOffline = pred.source != PredictionSource.REMOTE
-                                    )
-                                }
-                                
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                                ) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            dashboard?.predictions?.let { pred ->
+                                PredictionBanner(
+                                    text = "Prochaines règles le ${pred.predictedPeriodStart}",
+                                    subText = "Fenêtre fertile du ${pred.fertilityStart} au ${pred.fertilityEnd}",
+                                    confidence = pred.confidence,
+                                    note = pred.uncertaintyNote(),
+                                    isOffline = pred.source != PredictionSource.REMOTE
+                                )
+                            }
+
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp)) {
                                     MenstrualCalendar(
-                                        modifier = Modifier.padding(16.dp),
-                                        periodDays = dashboard.activeCycle.cycleDays.map { it.date },
-                                        fertilityDays = dashboard.predictions?.getFertilityRange() ?: emptyList()
+                                        month = state.calendarMonth,
+                                        days = state.calendarDays,
+                                        selectedDate = state.selectedCalendarDate,
+                                        onMonthChange = { viewModel.showCalendarMonth(it) },
+                                        onDaySelected = { viewModel.selectCalendarDay(it) }
                                     )
+                                    if (state.isCalendarLoading) {
+                                        LinearProgressIndicator(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 8.dp),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    state.calendarError?.let { message ->
+                                        Text(
+                                            text = message,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.padding(top = 8.dp)
+                                        )
+                                    }
                                 }
+                            }
 
+                            if (dashboard?.activeCycle != null) {
                                 Button(
                                     onClick = { showCompleteDialog = true },
                                     modifier = Modifier.fillMaxWidth(),
@@ -287,7 +308,7 @@ fun MenstrualDashboardScreen(
             }
 
             if (state.isLoading && dashboard != null) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter), color = Color(0xFF913131))
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter), color = MaterialTheme.colorScheme.primary)
             }
             
             // Affichage des erreurs éventuelles

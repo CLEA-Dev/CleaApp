@@ -1,13 +1,17 @@
 package com.drcmind.cleaapp.ui.menstrual
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.drcmind.cleaapp.domain.model.AuthResult
+import com.drcmind.cleaapp.domain.model.CalendarDay
+import com.drcmind.cleaapp.domain.model.CalendarMonth
 import com.drcmind.cleaapp.domain.model.MenstrualDashboard
 import com.drcmind.cleaapp.domain.model.Symptom
 import com.drcmind.cleaapp.domain.model.User
 import com.drcmind.cleaapp.domain.repository.AuthRepository
 import com.drcmind.cleaapp.domain.repository.MenstrualRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,19 +26,39 @@ data class MenstrualState(
     val user: User? = null,
     val isLoading: Boolean = false,
     val error: String? = null,
-    val isSuccess: Boolean = false
+    val isSuccess: Boolean = false,
+    // --- Calendrier (#11) ---
+    val calendarMonth: String = CalendarMonth.current(),
+    val calendarDays: List<CalendarDay> = emptyList(),
+    val selectedCalendarDate: String? = null,
+    val isCalendarLoading: Boolean = false,
+    val calendarError: String? = null
 )
 
 class MenstrualViewModel(
     private val repository: MenstrualRepository,
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(MenstrualState())
     val state = _state.asStateFlow()
 
+    private var calendarJob: Job? = null
+
     init {
+        // Navigation mensuelle sauvegardable : le mois et la sélection survivent
+        // à une rotation et à une mort de process (SavedStateHandle).
+        val restoredMonth = CalendarMonth.normalize(savedStateHandle[KEY_CALENDAR_MONTH])
+        val restoredSelection = savedStateHandle.get<String>(KEY_SELECTED_DATE)
+        _state.update {
+            it.copy(
+                calendarMonth = restoredMonth,
+                selectedCalendarDate = restoredSelection
+            )
+        }
         refreshAll()
+        loadCalendar(restoredMonth)
     }
 
     private fun getCurrentDateString(): String {
@@ -77,6 +101,7 @@ class MenstrualViewModel(
             repository.createCycle(date, notes)
                 .onSuccess {
                     refreshAll()
+                    loadCalendar()
                 }
                 .onFailure { error ->
                     _state.update { it.copy(error = error.message, isLoading = false) }
@@ -90,6 +115,7 @@ class MenstrualViewModel(
             repository.completeCycle(id, endDate, cycleLength, periodLength)
                 .onSuccess {
                     refreshAll()
+                    loadCalendar()
                 }
                 .onFailure { error ->
                     _state.update { it.copy(error = error.message, isLoading = false) }
@@ -107,13 +133,96 @@ class MenstrualViewModel(
             ).onSuccess {
                 _state.update { it.copy(isSuccess = true) }
                 refreshAll()
+                loadCalendar()
             }.onFailure { error ->
                 _state.update { it.copy(error = error.message, isLoading = false) }
             }
         }
     }
     
+    // --- Calendrier (#11) ---
+
+    fun showCalendarMonth(month: String) {
+        val normalized = CalendarMonth.normalize(month)
+        if (normalized == _state.value.calendarMonth) return
+        savedStateHandle[KEY_SELECTED_DATE] = null
+        _state.update {
+            it.copy(
+                calendarMonth = normalized,
+                calendarDays = emptyList(),
+                selectedCalendarDate = null,
+                calendarError = null
+            )
+        }
+        loadCalendar(normalized)
+    }
+
+    fun showPreviousMonth() {
+        showCalendarMonth(CalendarMonth.shift(_state.value.calendarMonth, -1))
+    }
+
+    fun showNextMonth() {
+        showCalendarMonth(CalendarMonth.shift(_state.value.calendarMonth, 1))
+    }
+
+    fun showCurrentMonth() {
+        showCalendarMonth(CalendarMonth.current())
+    }
+
+    fun selectCalendarDay(date: String) {
+        if (date.length != 10) return
+        savedStateHandle[KEY_SELECTED_DATE] = date
+        _state.update { it.copy(selectedCalendarDate = date) }
+    }
+
+    fun loadCalendar(month: String = _state.value.calendarMonth) {
+        val normalized = CalendarMonth.normalize(month)
+        calendarJob?.cancel()
+        savedStateHandle[KEY_CALENDAR_MONTH] = normalized
+        _state.update {
+            it.copy(
+                calendarMonth = normalized,
+                isCalendarLoading = true,
+                calendarError = null
+            )
+        }
+        calendarJob = viewModelScope.launch {
+            repository.getCalendar(normalized)
+                .onSuccess { days ->
+                    _state.update { current ->
+                        if (current.calendarMonth == normalized) {
+                            current.copy(
+                                calendarDays = days,
+                                isCalendarLoading = false,
+                                calendarError = null
+                            )
+                        } else {
+                            current
+                        }
+                    }
+                }
+                .onFailure { error ->
+                    _state.update { current ->
+                        if (current.calendarMonth == normalized) {
+                            current.copy(
+                                calendarDays = emptyList(),
+                                isCalendarLoading = false,
+                                calendarError = error.message ?: "Calendrier indisponible"
+                            )
+                        } else {
+                            current
+                        }
+                    }
+                }
+        }
+    }
+
     fun resetSuccess() {
         _state.update { it.copy(isSuccess = false) }
+    }
+
+    private companion object {
+        const val KEY_CALENDAR_MONTH = "calendar_month"
+        const val KEY_SELECTED_DATE = "calendar_selected_date"
     }
 }

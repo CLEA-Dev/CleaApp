@@ -1,5 +1,6 @@
 package com.drcmind.cleaapp.data.mapper
 
+import com.drcmind.cleaapp.data.local.room.entity.CalendarDayEntity
 import com.drcmind.cleaapp.data.local.room.entity.CycleEntity
 import com.drcmind.cleaapp.data.local.room.entity.DayEntity
 import com.drcmind.cleaapp.data.local.room.entity.PredictionEntity
@@ -238,3 +239,61 @@ fun Prediction.toEntity(now: Long = System.currentTimeMillis()): PredictionEntit
         updatedAt = now
     )
 }
+
+// --- Calendar cache (#11) ---
+
+fun CalendarDayDto.toDomain(): CalendarDay {
+    return CalendarDay(
+        date = date,
+        type = CalendarDayType.fromWire(type),
+        source = source,
+        isPeriod = period,
+        isFertile = fertile,
+        isOvulation = ovulation,
+        cycleId = cycleId,
+        cycleDayId = cycleDayId,
+        flow = flow
+    )
+}
+
+fun CalendarDayEntity.toDomain(): CalendarDay {
+    return CalendarDay(
+        date = date,
+        type = CalendarDayType.fromWire(type),
+        source = source,
+        isPeriod = period,
+        isFertile = fertile,
+        isOvulation = ovulation,
+        cycleId = cycleId,
+        cycleDayId = cycleDayId,
+        flow = flow
+    )
+}
+
+/**
+ * Le mois est déduit de la date (`yyyy-MM`). Une date malformée est conservée
+ * telle quelle mais rattachée au mois fourni par l'appelant, afin de ne jamais
+ * perdre une entrée à cause d'un caractère inattendu.
+ */
+fun CalendarDay.toEntity(
+    month: String,
+    now: Long = System.currentTimeMillis()
+): CalendarDayEntity {
+    val derivedMonth = date.take(7).takeIf { MONTH_PREFIX.matches(it) } ?: month
+    return CalendarDayEntity(
+        date = date,
+        month = derivedMonth,
+        type = type.wireName,
+        source = source,
+        period = isPeriod,
+        fertile = isFertile,
+        ovulation = isOvulation,
+        cycleId = cycleId,
+        cycleDayId = cycleDayId,
+        flow = flow,
+        updatedAt = now
+    )
+}
+
+/** Préfixe `yyyy-MM` d'une date ISO, utilisé pour rattacher un jour à son mois. */
+private val MONTH_PREFIX = Regex("""\d{4}-(0[1-9]|1[0-2])""")

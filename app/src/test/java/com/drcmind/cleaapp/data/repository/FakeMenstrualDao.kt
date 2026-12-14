@@ -1,6 +1,7 @@
 package com.drcmind.cleaapp.data.repository
 
 import com.drcmind.cleaapp.data.local.room.dao.MenstrualDao
+import com.drcmind.cleaapp.data.local.room.entity.CalendarDayEntity
 import com.drcmind.cleaapp.data.local.room.entity.CycleEntity
 import com.drcmind.cleaapp.data.local.room.entity.DayEntity
 import com.drcmind.cleaapp.data.local.room.entity.DaySymptomCrossRef
@@ -22,12 +23,15 @@ class FakeMenstrualDao : MenstrualDao {
     private val dayState = MutableStateFlow<List<DayEntity>>(emptyList())
     private val symptomState = MutableStateFlow<List<SymptomEntity>>(emptyList())
     private val daySymptomState = MutableStateFlow<List<DaySymptomCrossRef>>(emptyList())
+    private val calendarState = MutableStateFlow<List<CalendarDayEntity>>(emptyList())
 
     var prediction: PredictionEntity? = null
         private set
     var predictionWrites = 0
         private set
     var predictionClears = 0
+        private set
+    var calendarWrites = 0
         private set
 
     override fun getCyclesFlow(): Flow<List<CycleEntity>> = cycleState
@@ -114,6 +118,24 @@ class FakeMenstrualDao : MenstrualDao {
     override suspend fun clearPrediction() {
         prediction = null
         predictionClears++
+    }
+
+    override suspend fun getCalendarDays(month: String): List<CalendarDayEntity> =
+        calendarState.value.filter { it.month == month }.sortedBy { it.date }
+
+    override suspend fun upsertCalendarDays(days: List<CalendarDayEntity>) {
+        val byDate = calendarState.value.associateBy { it.date }.toMutableMap()
+        days.forEach { byDate[it.date] = it }
+        calendarState.value = byDate.values.toList()
+        calendarWrites++
+    }
+
+    override suspend fun deleteCalendarMonth(month: String) {
+        calendarState.value = calendarState.value.filterNot { it.month == month }
+    }
+
+    override suspend fun clearCalendar() {
+        calendarState.value = emptyList()
     }
 
     override suspend fun clearDaySymptoms() {

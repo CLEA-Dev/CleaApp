@@ -3,6 +3,7 @@ package com.drcmind.cleaapp.data.local.room
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.drcmind.cleaapp.data.local.room.entity.CalendarDayEntity
 import com.drcmind.cleaapp.data.local.room.entity.PredictionEntity
 import com.drcmind.cleaapp.data.local.security.DatabaseKeyProvider
 import kotlinx.coroutines.runBlocking
@@ -20,7 +21,7 @@ import java.io.File
 /**
  * Preuves sur appareil du cache de prédictions (#31) :
  * - le cache survit à la fermeture/réouverture de la base chiffrée ;
- * - une base v1 (sans cache) migre vers v2 sans perdre l'historique ;
+ * - une base v1 (sans cache) migre vers v3 : prédiction et calendrier sans perte ;
  * - le cache reste opportunément vidable (déconnexion, prédiction supprimée).
  */
 @RunWith(AndroidJUnit4::class)
@@ -75,7 +76,7 @@ class PredictionCacheDeviceTest {
     }
 
     @Test
-    fun laMigrationV1VersV2ConserveLHistorique() = runBlocking {
+    fun laMigrationV1VersV3ConserveLHistoriqueEtCreeLeCalendrier() = runBlocking {
         val harness = newHarness()
         createV1Database(harness.databaseName, harness.passphrase)
 
@@ -86,6 +87,10 @@ class PredictionCacheDeviceTest {
         assertEquals("2025-12-01", cycles.first().startDate)
         assertEquals(1, migrated.menstrualDao.getDaysForCycle("c1").size)
         assertNull("Une base v1 n'a pas encore de cache", migrated.menstrualDao.getPrediction())
+        assertTrue(
+            "La table du calendrier doit être vide après migration",
+            migrated.menstrualDao.getCalendarDays("2026-08").isEmpty()
+        )
 
         migrated.menstrualDao.upsertPrediction(predictionEntity())
         assertEquals(
@@ -93,7 +98,36 @@ class PredictionCacheDeviceTest {
             "2026-08-26",
             migrated.menstrualDao.getPrediction()?.predictedPeriodStart
         )
-        assertEquals(2, migrated.openHelper.writableDatabase.version)
+
+        migrated.menstrualDao.upsertCalendarDays(
+            listOf(
+                CalendarDayEntity(
+                    date = "2026-08-02",
+                    month = "2026-08",
+                    type = "actual_period",
+                    source = "actual",
+                    period = true,
+                    fertile = false,
+                    ovulation = false,
+                    cycleId = "c1",
+                    cycleDayId = "d1",
+                    flow = "MEDIUM",
+                    updatedAt = 1_000L
+                )
+            )
+        )
+        assertEquals(
+            "La table du calendrier doit être utilisable après migration",
+            "2026-08-02",
+            migrated.menstrualDao.getCalendarDays("2026-08").single().date
+        )
+        migrated.menstrualDao.replaceCalendarMonth("2026-08", emptyList())
+        assertTrue(
+            "Un mois remplacé par une réponse vide doit être effacé",
+            migrated.menstrualDao.getCalendarDays("2026-08").isEmpty()
+        )
+
+        assertEquals(3, migrated.openHelper.writableDatabase.version)
         migrated.close()
     }
 

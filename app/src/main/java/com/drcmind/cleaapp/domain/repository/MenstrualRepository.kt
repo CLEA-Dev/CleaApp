@@ -24,6 +24,9 @@ interface MenstrualRepository {
     // Predictions
     suspend fun getPredictions(): Result<Prediction>
 
+    // Calendar (#11)
+    suspend fun getCalendar(month: String): Result<List<CalendarDay>>
+
     // Dashboard
     suspend fun getDashboard(): Result<MenstrualDashboard>
 }
