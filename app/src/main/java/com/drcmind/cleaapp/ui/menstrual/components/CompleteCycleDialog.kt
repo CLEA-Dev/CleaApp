@@ -47,7 +47,7 @@ fun CompleteCycleDialog(
                 onClick = { 
                     onConfirm(currentDate, cycleLength.toIntOrNull() ?: 28, periodLength.toIntOrNull() ?: 5) 
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF913131))
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
                 Text("Valider et Calculer")
             }

@@ -85,8 +85,8 @@ fun AddLogBottomSheet(
                 valueRange = 0f..10f,
                 steps = 9,
                 colors = SliderDefaults.colors(
-                    thumbColor = Color(0xFF913131),
-                    activeTrackColor = Color(0xFF913131)
+                    thumbColor = MaterialTheme.colorScheme.primary,
+                    activeTrackColor = MaterialTheme.colorScheme.primary
                 )
             )
 
@@ -105,7 +105,7 @@ fun AddLogBottomSheet(
                     onSave(currentDate, selectedFlow.name, painLevel.toInt(), selectedMood.name, selectedSymptomIds.toList())
                 },
                 modifier = Modifier.fillMaxWidth().height(56.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF913131)),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Text("Enregistrer", fontWeight = FontWeight.Bold)
@@ -147,7 +147,7 @@ fun MoodSelector(selectedMood: Mood, onMoodSelected: (Mood) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(if (mood == selectedMood) Color(0xFF913131).copy(alpha = 0.1f) else Color.Transparent)
+                    .background(if (mood == selectedMood) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f) else Color.Transparent)
                     .clickable { onMoodSelected(mood) }
                     .padding(8.dp)
             ) {
@@ -168,14 +168,14 @@ fun SymptomGrid(symptoms: List<Symptom>, selectedIds: List<String>, onToggleSymp
                     Card(
                         modifier = Modifier.weight(1f).clickable { onToggleSymptom(symptom.id) },
                         colors = CardDefaults.cardColors(
-                            containerColor = if (isSelected) Color(0xFF913131) else MaterialTheme.colorScheme.surfaceVariant
+                            containerColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
                         )
                     ) {
                         Text(
                             symptom.name, 
                             modifier = Modifier.padding(12.dp).fillMaxWidth(),
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            color = if (isSelected) Color.White else Color.Unspecified
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else Color.Unspecified
                         )
                     }
                 }

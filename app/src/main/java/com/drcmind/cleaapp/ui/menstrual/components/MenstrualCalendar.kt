@@ -346,24 +346,26 @@ fun CalendarDayDetail(
 
 @Composable
 fun ActualPeriodMarker(tag: String? = null) {
+    val color = MaterialTheme.colorScheme.primary
     Canvas(
         modifier = Modifier
             .size(7.dp)
             .then(tag?.let { Modifier.testTag(it) } ?: Modifier)
     ) {
-        drawCircle(color = Color(0xFF8E3B5E))
+        drawCircle(color = color)
     }
 }
 
 @Composable
 fun PredictedPeriodMarker(tag: String? = null) {
+    val color = MaterialTheme.colorScheme.primary
     Canvas(
         modifier = Modifier
             .size(7.dp)
             .then(tag?.let { Modifier.testTag(it) } ?: Modifier)
     ) {
         drawCircle(
-            color = Color(0xFF8E3B5E),
+            color = color,
             radius = size.minDimension / 2 - 1.dp.toPx(),
             style = Stroke(width = 1.4.dp.toPx())
         )
@@ -372,13 +374,14 @@ fun PredictedPeriodMarker(tag: String? = null) {
 
 @Composable
 fun FertileMarker(tag: String? = null) {
+    val color = MaterialTheme.colorScheme.secondary
     Canvas(
         modifier = Modifier
             .size(7.dp)
             .then(tag?.let { Modifier.testTag(it) } ?: Modifier)
     ) {
         drawRect(
-            color = Color(0xFF5C7C64),
+            color = color,
             topLeft = Offset(0.5.dp.toPx(), 0.5.dp.toPx()),
             size = Size(size.width - 1.dp.toPx(), size.height - 1.dp.toPx())
         )
@@ -387,6 +390,7 @@ fun FertileMarker(tag: String? = null) {
 
 @Composable
 fun OvulationMarker(tag: String? = null) {
+    val color = MaterialTheme.colorScheme.tertiary
     Canvas(
         modifier = Modifier
             .size(8.dp)
@@ -399,7 +403,7 @@ fun OvulationMarker(tag: String? = null) {
             lineTo(0f, size.height / 2)
             close()
         }
-        drawPath(path = path, color = Color(0xFF924A33))
+        drawPath(path = path, color = color)
     }
 }
 

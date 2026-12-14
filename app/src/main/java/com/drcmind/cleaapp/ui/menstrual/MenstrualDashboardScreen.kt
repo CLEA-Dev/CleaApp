@@ -138,7 +138,7 @@ fun MenstrualDashboardScreen(
             if (dashboard?.activeCycle != null && !todayLogged) {
                 ExtendedFloatingActionButton(
                     onClick = { showAddLogSheet = true },
-                    containerColor = Color(0xFFAD5C5C),
+                    containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = Color.White,
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
                     text = { Text("Noter ma journée") }
