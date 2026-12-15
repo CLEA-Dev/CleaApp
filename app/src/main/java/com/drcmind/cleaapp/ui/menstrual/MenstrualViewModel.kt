@@ -8,9 +8,12 @@ import com.drcmind.cleaapp.domain.model.CalendarDay
 import com.drcmind.cleaapp.domain.model.CalendarMonth
 import com.drcmind.cleaapp.domain.model.MenstrualDashboard
 import com.drcmind.cleaapp.domain.model.Symptom
+import com.drcmind.cleaapp.domain.model.SyncUiInfo
 import com.drcmind.cleaapp.domain.model.User
 import com.drcmind.cleaapp.domain.repository.AuthRepository
 import com.drcmind.cleaapp.domain.repository.MenstrualRepository
+import com.drcmind.cleaapp.domain.repository.NoopSyncStatusProvider
+import com.drcmind.cleaapp.domain.repository.SyncStatusProvider
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,13 +35,16 @@ data class MenstrualState(
     val calendarDays: List<CalendarDay> = emptyList(),
     val selectedCalendarDate: String? = null,
     val isCalendarLoading: Boolean = false,
-    val calendarError: String? = null
+    val calendarError: String? = null,
+    // --- Synchronisation hors ligne (#6) ---
+    val syncInfo: SyncUiInfo = SyncUiInfo()
 )
 
 class MenstrualViewModel(
     private val repository: MenstrualRepository,
     private val authRepository: AuthRepository,
-    private val savedStateHandle: SavedStateHandle
+    private val savedStateHandle: SavedStateHandle,
+    private val syncStatusProvider: SyncStatusProvider = NoopSyncStatusProvider
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(MenstrualState())
@@ -59,6 +65,11 @@ class MenstrualViewModel(
         }
         refreshAll()
         loadCalendar(restoredMonth)
+        viewModelScope.launch {
+            syncStatusProvider.observeSyncInfo().collect { info ->
+                _state.update { it.copy(syncInfo = info) }
+            }
+        }
     }
 
     private fun getCurrentDateString(): String {
@@ -219,6 +230,13 @@ class MenstrualViewModel(
 
     fun resetSuccess() {
         _state.update { it.copy(isSuccess = false) }
+    }
+
+    /** Relance les opérations refusées depuis le bandeau (#6). */
+    fun retrySync() {
+        viewModelScope.launch {
+            syncStatusProvider.retryFailed()
+        }
     }
 
     private companion object {

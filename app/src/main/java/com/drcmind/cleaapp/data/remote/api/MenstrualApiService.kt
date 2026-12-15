@@ -22,8 +22,13 @@ class MenstrualApiService(private val client: HttpClient) {
     // --- Cycles ---
     suspend fun getCycles(): List<CycleDto> = client.get("api/cycles").bodyOrThrow()
 
-    suspend fun createCycle(startDate: String, notes: String?): CycleDto = client.post("api/cycles") {
+    suspend fun createCycle(
+        startDate: String,
+        notes: String?,
+        idempotencyKey: String? = null
+    ): CycleDto = client.post("api/cycles") {
         contentType(ContentType.Application.Json)
+        idempotencyKey?.let { header("Idempotency-Key", it) }
         setBody(CreateCycleRequestDto(startDate = startDate, notes = notes))
     }.bodyOrThrow()
 
@@ -51,9 +56,14 @@ class MenstrualApiService(private val client: HttpClient) {
     suspend fun getCycleDays(cycleId: String): List<CycleDayDto> =
         client.get("api/cycles/$cycleId/days").bodyOrThrow()
 
-    suspend fun addCycleDay(cycleId: String, request: CycleDayRequestDto): CycleDayDto =
+    suspend fun addCycleDay(
+        cycleId: String,
+        request: CycleDayRequestDto,
+        idempotencyKey: String? = null
+    ): CycleDayDto =
         client.post("api/cycles/$cycleId/days") {
             contentType(ContentType.Application.Json)
+            idempotencyKey?.let { header("Idempotency-Key", it) }
             setBody(request)
         }.bodyOrThrow()
 

@@ -1,6 +1,7 @@
 package com.drcmind.cleaapp.di
 
 import com.drcmind.cleaapp.data.local.datastore.AuthDataStore
+import com.drcmind.cleaapp.data.local.network.AndroidConnectivityProvider
 import com.drcmind.cleaapp.data.local.room.CleaDatabase
 import com.drcmind.cleaapp.data.local.room.EncryptedDatabaseFactory
 import com.drcmind.cleaapp.data.local.security.DatabaseKeyProvider
@@ -13,12 +14,20 @@ import com.drcmind.cleaapp.data.remote.auth.TokenProvider
 import com.drcmind.cleaapp.data.repository.AuthRepositoryImpl
 import com.drcmind.cleaapp.data.repository.MenstrualRepositoryImpl
 import com.drcmind.cleaapp.data.repository.RemoteSessionValidator
+import com.drcmind.cleaapp.data.sync.ApiSyncRemote
+import com.drcmind.cleaapp.data.sync.LocalSyncStatusProvider
+import com.drcmind.cleaapp.data.sync.RoomOutboxStore
+import com.drcmind.cleaapp.data.sync.WorkManagerSyncScheduler
 import com.drcmind.cleaapp.domain.repository.AuthRepository
+import com.drcmind.cleaapp.domain.repository.ConnectivityProvider
 import com.drcmind.cleaapp.domain.repository.LocalSessionPurger
 import com.drcmind.cleaapp.domain.repository.MenstrualRepository
 import com.drcmind.cleaapp.domain.repository.SessionIdentityWriter
 import com.drcmind.cleaapp.domain.repository.SessionStateProvider
 import com.drcmind.cleaapp.domain.repository.SessionValidator
+import com.drcmind.cleaapp.domain.repository.SyncScheduler
+import com.drcmind.cleaapp.domain.repository.SyncStatusProvider
+import com.drcmind.cleaapp.domain.sync.SyncEngine
 import com.drcmind.cleaapp.ui.auth.login.LoginViewModel
 import com.drcmind.cleaapp.ui.auth.login.SignInViewModel
 import com.drcmind.cleaapp.ui.auth.splash.SplashViewModel
@@ -52,9 +61,17 @@ val appModule = module {
     single { AuthApi(get()) }
     single { MenstrualApiService(get()) }
 
+    // Synchronisation hors ligne (#6)
+    single<ConnectivityProvider> { AndroidConnectivityProvider(androidContext()) }
+    single<SyncScheduler> { WorkManagerSyncScheduler(androidContext()) }
+    single { RoomOutboxStore(get()) }
+    single { ApiSyncRemote(get(), get()) }
+    single { SyncEngine(get(), get()) }
+    single<SyncStatusProvider> { LocalSyncStatusProvider(get(), get(), get()) }
+
     // Repositories
     single<AuthRepository> { AuthRepositoryImpl(get(), get(), get()) }
-    single<MenstrualRepository> { MenstrualRepositoryImpl(get(), get()) }
+    single<MenstrualRepository> { MenstrualRepositoryImpl(get(), get(), get()) }
     
     // UI Layer - ViewModels
     viewModelOf(::SplashViewModel)

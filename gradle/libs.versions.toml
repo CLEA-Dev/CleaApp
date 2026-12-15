@@ -20,6 +20,7 @@ kspVersion = "2.1.0-1.0.29"
 koin = "4.2.2"
 kotlinSerializationJson = "1.7.3"
 adaptiveVersion = "1.0.0"
+work = "2.10.5"
 
 # Versions fournies par l'utilisateur
 nav3Core = "1.1.4"
@@ -89,6 +90,7 @@ koin-core = { group = "io.insert-koin", name = "koin-core" }
 koin-androidx-compose = { group = "io.insert-koin", name = "koin-androidx-compose" }
 koin-android = { group = "io.insert-koin", name = "koin-android" }
 androidx-navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navCompose" }
+androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
