@@ -5,11 +5,13 @@ import com.drcmind.cleaapp.data.local.room.entity.CalendarDayEntity
 import com.drcmind.cleaapp.data.local.room.entity.CycleEntity
 import com.drcmind.cleaapp.data.local.room.entity.DayEntity
 import com.drcmind.cleaapp.data.local.room.entity.DaySymptomCrossRef
+import com.drcmind.cleaapp.data.local.room.entity.OutboxEntity
 import com.drcmind.cleaapp.data.local.room.entity.PredictionEntity
 import com.drcmind.cleaapp.data.local.room.entity.SymptomEntity
 import com.drcmind.cleaapp.data.model.CycleStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 
 /**
  * DAO en mémoire pour tester le repository sans Room (#31).
@@ -153,5 +155,155 @@ class FakeMenstrualDao : MenstrualDao {
     override suspend fun clearSymptoms() {
         symptomState.value = emptyList()
         daySymptomState.value = emptyList()
+    }
+
+    // --- Synchronisation hors ligne (#6) ---
+
+    private val outboxState = MutableStateFlow<List<OutboxEntity>>(emptyList())
+
+    override suspend fun getCycleByRemoteId(remoteId: String): CycleEntity? =
+        cycleState.value.firstOrNull { it.remoteId == remoteId }
+
+    override suspend fun getPendingCycleByStartDate(startDate: String): CycleEntity? =
+        cycleState.value.firstOrNull { it.startDate == startDate && it.syncStatus == "PENDING" }
+
+    override suspend fun markCycleSynced(id: String, remoteId: String?, now: Long) {
+        cycleState.value = cycleState.value.map {
+            if (it.id == id) it.copy(remoteId = remoteId, syncStatus = "SYNCED", updatedAt = now) else it
+        }
+    }
+
+    override suspend fun markCycleFailed(id: String, now: Long) {
+        cycleState.value = cycleState.value.map {
+            if (it.id == id) it.copy(syncStatus = "FAILED", updatedAt = now) else it
+        }
+    }
+
+    override suspend fun getDayById(id: String): DayEntity? =
+        dayState.value.firstOrNull { it.id == id }
+
+    override suspend fun getDayByRemoteId(remoteId: String): DayEntity? =
+        dayState.value.firstOrNull { it.remoteId == remoteId }
+
+    override suspend fun getDayByCycleAndDate(cycleId: String, date: String): DayEntity? =
+        dayState.value.firstOrNull { it.cycleId == cycleId && it.date == date }
+
+    override suspend fun markDaySynced(id: String, remoteId: String?, now: Long) {
+        dayState.value = dayState.value.map {
+            if (it.id == id) it.copy(remoteId = remoteId, syncStatus = "SYNCED", updatedAt = now) else it
+        }
+    }
+
+    override suspend fun markDayFailed(id: String, now: Long) {
+        dayState.value = dayState.value.map {
+            if (it.id == id) it.copy(syncStatus = "FAILED", updatedAt = now) else it
+        }
+    }
+
+    override suspend fun markDaysFailedForCycle(cycleId: String, now: Long) {
+        dayState.value = dayState.value.map {
+            if (it.cycleId == cycleId) it.copy(syncStatus = "FAILED", updatedAt = now) else it
+        }
+    }
+
+    override suspend fun deleteSymptomsForDay(dayId: String) {
+        daySymptomState.value = daySymptomState.value.filterNot { it.dayId == dayId }
+    }
+
+    override suspend fun updateDaysCycleId(oldCycleId: String, newCycleId: String) {
+        dayState.value = dayState.value.map {
+            if (it.cycleId == oldCycleId) it.copy(cycleId = newCycleId) else it
+        }
+    }
+
+    override suspend fun moveDaySymptoms(oldDayId: String, newDayId: String) {
+        daySymptomState.value = (daySymptomState.value.filterNot { it.dayId == oldDayId } +
+            daySymptomState.value.filter { it.dayId == oldDayId }.map { it.copy(dayId = newDayId) })
+            .distinctBy { it.dayId to it.symptomId }
+    }
+
+    override suspend fun upsertOutbox(operation: OutboxEntity) {
+        outboxState.value = outboxState.value.filterNot {
+            it.id == operation.id ||
+                (it.entityType == operation.entityType && it.entityId == operation.entityId)
+        } + operation
+    }
+
+    override suspend fun getPendingOutbox(): List<OutboxEntity> =
+        outboxState.value
+            .filter { it.state == OutboxEntity.STATE_PENDING }
+            .sortedWith(compareBy({ it.priority }, { it.createdAt }))
+
+    override suspend fun getOutboxForEntity(entityType: String, entityId: String): OutboxEntity? =
+        outboxState.value.firstOrNull { it.entityType == entityType && it.entityId == entityId }
+
+    override suspend fun markOutboxTransient(id: String, error: String, now: Long) {
+        outboxState.value = outboxState.value.map {
+            if (it.id == id) it.copy(attempts = it.attempts + 1, lastError = error, updatedAt = now) else it
+        }
+    }
+
+    override suspend fun markOutboxFailed(id: String, error: String, now: Long) {
+        outboxState.value = outboxState.value.map {
+            if (it.id == id) {
+                it.copy(state = OutboxEntity.STATE_FAILED, attempts = it.attempts + 1, lastError = error, updatedAt = now)
+            } else {
+                it
+            }
+        }
+    }
+
+    override suspend fun failOutboxForDaysOfCycle(cycleId: String, error: String, now: Long) {
+        val dayIds = dayState.value.filter { it.cycleId == cycleId }.map { it.id }.toSet()
+        outboxState.value = outboxState.value.map {
+            if (it.entityType == "DAY" && it.entityId in dayIds && it.state == OutboxEntity.STATE_PENDING) {
+                it.copy(state = OutboxEntity.STATE_FAILED, attempts = it.attempts + 1, lastError = error, updatedAt = now)
+            } else {
+                it
+            }
+        }
+    }
+
+    override suspend fun resetFailedOutbox(now: Long) {
+        outboxState.value = outboxState.value.map {
+            if (it.state == OutboxEntity.STATE_FAILED) {
+                it.copy(state = OutboxEntity.STATE_PENDING, attempts = 0, lastError = null, updatedAt = now)
+            } else {
+                it
+            }
+        }
+    }
+
+    override suspend fun deleteOutbox(id: String) {
+        outboxState.value = outboxState.value.filterNot { it.id == id }
+    }
+
+    override suspend fun deleteOutboxForEntity(entityType: String, entityId: String) {
+        outboxState.value = outboxState.value.filterNot {
+            it.entityType == entityType && it.entityId == entityId
+        }
+    }
+
+    override suspend fun deleteOutboxForDaysOfCycle(cycleId: String) {
+        val dayIds = dayState.value.filter { it.cycleId == cycleId }.map { it.id }.toSet()
+        outboxState.value = outboxState.value.filterNot { it.entityType == "DAY" && it.entityId in dayIds }
+    }
+
+    override fun observePendingOutboxCount(): Flow<Int> =
+        outboxState.map { entries -> entries.count { it.state == OutboxEntity.STATE_PENDING } }
+
+    override fun observeFailedOutboxCount(): Flow<Int> =
+        outboxState.map { entries -> entries.count { it.state == OutboxEntity.STATE_FAILED } }
+
+    override fun observeLastSyncError(): Flow<String?> =
+        outboxState.map { entries ->
+            entries.filter { it.state == OutboxEntity.STATE_FAILED }
+                .sortedByDescending { it.updatedAt }
+                .firstOrNull { !it.lastError.isNullOrBlank() }
+                ?.lastError
+        }
+
+    override suspend fun clearOutbox() {
+        outboxState.value = emptyList()
     }
 }

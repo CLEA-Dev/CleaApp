@@ -57,6 +57,7 @@ import com.drcmind.cleaapp.domain.model.getCurrentDay
 import com.drcmind.cleaapp.domain.model.getPhaseName
 import com.drcmind.cleaapp.domain.model.uncertaintyNote
 import com.drcmind.cleaapp.ui.components.CleaLogo
+import com.drcmind.cleaapp.ui.components.SyncStatusBanner
 import com.drcmind.cleaapp.ui.menstrual.components.ActionSmallCard
 import com.drcmind.cleaapp.ui.menstrual.components.AddLogBottomSheet
 import com.drcmind.cleaapp.ui.menstrual.components.CompleteCycleDialog
@@ -139,7 +140,7 @@ fun MenstrualDashboardScreen(
                 ExtendedFloatingActionButton(
                     onClick = { showAddLogSheet = true },
                     containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = Color.White,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
                     text = { Text("Noter ma journée") }
                 )
@@ -158,6 +159,13 @@ fun MenstrualDashboardScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        SyncStatusBanner(
+                            info = state.syncInfo,
+                            onRetry = viewModel::retrySync
+                        )
+                    }
+
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         state.user?.let { user ->
                             Row(

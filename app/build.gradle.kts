@@ -96,6 +96,9 @@ dependencies {
     implementation(libs.ktor.client.content.negotiation)
     implementation(libs.ktor.serialization.kotlinx.json)
 
+    // Synchronisation hors ligne (#6)
+    implementation(libs.androidx.work.runtime.ktx)
+
     // Database (Room)
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
