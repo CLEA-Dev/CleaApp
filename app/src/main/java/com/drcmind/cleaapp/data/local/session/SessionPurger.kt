@@ -33,6 +33,7 @@ class SessionPurger(
         runCatching {
             dao.clearCalendar()
             dao.clearPrediction()
+            dao.clearOutbox()
             dao.clearDaySymptoms()
             dao.clearDays()
             dao.clearCycles()

@@ -27,5 +27,8 @@ data class DayEntity(
     val temperature: Float?,
     val weight: Float?,
     val medications: String?,
-    val notes: String?
+    val notes: String?,
+    val remoteId: String? = null,
+    val syncStatus: String = "SYNCED",
+    val updatedAt: Long = 0L
 )

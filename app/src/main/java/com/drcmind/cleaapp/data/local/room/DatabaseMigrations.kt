@@ -66,4 +66,50 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
-val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+/**
+ * Version 4 (#6) : écritures hors ligne et file de synchronisation.
+ * Aucune donnée existante n'est supprimée. Les cycles et journées déjà reçus
+ * du serveur reçoivent `remoteId = id` et `syncStatus = SYNCED` ; les créations
+ * futures portent un UUID local jusqu'à leur envoi.
+ */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `cycles` ADD COLUMN `remoteId` TEXT")
+        db.execSQL("ALTER TABLE `cycles` ADD COLUMN `syncStatus` TEXT NOT NULL DEFAULT 'SYNCED'")
+        db.execSQL("ALTER TABLE `cycles` ADD COLUMN `updatedAt` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `cycle_days` ADD COLUMN `remoteId` TEXT")
+        db.execSQL("ALTER TABLE `cycle_days` ADD COLUMN `syncStatus` TEXT NOT NULL DEFAULT 'SYNCED'")
+        db.execSQL("ALTER TABLE `cycle_days` ADD COLUMN `updatedAt` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("UPDATE `cycles` SET `remoteId` = `id` WHERE `remoteId` IS NULL")
+        db.execSQL("UPDATE `cycle_days` SET `remoteId` = `id` WHERE `remoteId` IS NULL")
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `outbox_operations` (
+                `id` TEXT NOT NULL,
+                `entityType` TEXT NOT NULL,
+                `entityId` TEXT NOT NULL,
+                `operationType` TEXT NOT NULL,
+                `payload` TEXT NOT NULL,
+                `priority` INTEGER NOT NULL,
+                `state` TEXT NOT NULL,
+                `attempts` INTEGER NOT NULL,
+                `lastError` TEXT,
+                `createdAt` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL,
+                PRIMARY KEY(`id`)
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_outbox_operations_state_priority_createdAt` " +
+                "ON `outbox_operations` (`state`, `priority`, `createdAt`)"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_outbox_operations_entityType_entityId` " +
+                "ON `outbox_operations` (`entityType`, `entityId`)"
+        )
+    }
+}
+
+val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)

@@ -1,106 +1,272 @@
 package com.drcmind.cleaapp.data.repository
 
 import com.drcmind.cleaapp.data.local.room.dao.MenstrualDao
+import com.drcmind.cleaapp.data.local.room.entity.CycleEntity
+import com.drcmind.cleaapp.data.local.room.entity.DayEntity
+import com.drcmind.cleaapp.data.local.room.entity.OutboxEntity
 import com.drcmind.cleaapp.data.mapper.toDomain
 import com.drcmind.cleaapp.data.mapper.toEntity
 import com.drcmind.cleaapp.data.model.CycleStatus
 import com.drcmind.cleaapp.data.remote.ApiError
 import com.drcmind.cleaapp.data.remote.ApiErrorKind
 import com.drcmind.cleaapp.data.remote.ApiException
+import com.drcmind.cleaapp.data.remote.NetworkJson
 import com.drcmind.cleaapp.data.remote.api.MenstrualApiService
 import com.drcmind.cleaapp.data.remote.dto.CycleDayRequestDto
+import com.drcmind.cleaapp.data.remote.dto.CycleDto
+import com.drcmind.cleaapp.data.remote.dto.CycleDayDto
 import com.drcmind.cleaapp.data.remote.dto.UpdateCycleRequestDto
 import com.drcmind.cleaapp.data.remote.toApiException
+import com.drcmind.cleaapp.data.sync.CycleSyncPayload
+import com.drcmind.cleaapp.data.sync.DaySyncPayload
 import com.drcmind.cleaapp.domain.model.*
 import com.drcmind.cleaapp.domain.prediction.CompletedCycleInput
 import com.drcmind.cleaapp.domain.prediction.PredictionEngine
 import com.drcmind.cleaapp.domain.repository.MenstrualRepository
+import com.drcmind.cleaapp.domain.repository.NoopSyncScheduler
+import com.drcmind.cleaapp.domain.repository.SyncScheduler
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.encodeToString
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
+/**
+ * Repository du cycle, **local-first** depuis #6.
+ *
+ * Toute mutation écrit d'abord dans Room puis met une opération dans l'outbox :
+ * l'écran répond immédiatement, même en mode avion. La synchronisation part
+ * ensuite via [SyncScheduler] (WorkManager, contrainte réseau).
+ *
+ * Les lectures distantes ne remplacent jamais un enregistrement encore en
+ * attente : sinon un rafraîchissement de dashboard effacerait visuellement une
+ * saisie que l'utilisatrice vient de faire.
+ */
 class MenstrualRepositoryImpl(
     private val api: MenstrualApiService,
     private val dao: MenstrualDao,
+    private val syncScheduler: SyncScheduler = NoopSyncScheduler,
+    private val clock: () -> Long = { System.currentTimeMillis() },
     private val todayProvider: () -> String = {
         SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
     }
 ) : MenstrualRepository {
 
+    // --- Cycles ---
+
     override suspend fun getCycles(): Result<List<MenstrualCycle>> = try {
-        val remote = api.getCycles()
-        dao.insertCycles(remote.map { it.toEntity() })
-        Result.success(remote.map { it.toDomain() })
-    } catch (e: Exception) {
-        val failure = e.toApiException()
+        val remote = runCatching { api.getCycles() }
+        remote.onSuccess { cycles -> cycles.forEach { persistRemoteCycle(it, persistDays = false) } }
         val local = dao.getAllCycles()
-        if (local.isNotEmpty()) Result.success(local.map { it.toDomain() }) else Result.failure(failure)
+        val failure = remote.exceptionOrNull()
+        when {
+            local.isNotEmpty() -> Result.success(local.map { it.toDomain() })
+            failure != null -> Result.failure(failure.toApiException())
+            else -> Result.success(emptyList())
+        }
+    } catch (e: Exception) {
+        Result.failure(e.toApiException())
     }
 
     override suspend fun createCycle(startDate: String, notes: String?): Result<MenstrualCycle> = try {
-        val cycle = api.createCycle(startDate, notes)
-        dao.insertCycle(cycle.toEntity())
-        Result.success(cycle.toDomain())
+        val now = clock()
+        val duplicate = dao.getPendingCycleByStartDate(startDate)
+        if (duplicate != null) {
+            Result.success(duplicate.toDomain())
+        } else {
+            val cycle = CycleEntity(
+                id = UUID.randomUUID().toString(),
+                startDate = startDate,
+                endDate = null,
+                cycleLength = null,
+                periodLength = null,
+                status = CycleStatus.ACTIVE.name,
+                notes = notes,
+                remoteId = null,
+                syncStatus = SyncStatus.PENDING.name,
+                updatedAt = now
+            )
+            val payload = CycleSyncPayload(
+                startDate = startDate,
+                notes = notes,
+                isNew = true
+            )
+            dao.insertCycleWithOutbox(cycle, cycleOperation(cycle, payload, OutboxOperationType.UPSERT, now))
+            syncScheduler.requestSync()
+            Result.success(cycle.toDomain())
+        }
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         Result.failure(e.toApiException())
     }
 
     override suspend fun getCycle(id: String): Result<MenstrualCycle> = try {
-        val dto = api.getCycle(id)
-        dao.insertCycle(dto.toEntity())
-        dao.insertDays(dto.cycleDays.map { it.toEntity() })
-        Result.success(dto.toDomain())
+        val local = findCycle(id)
+        if (local == null) {
+            val dto = api.getCycle(id)
+            persistRemoteCycle(dto)
+            Result.success(dto.toDomain())
+        } else {
+            val remoteResult = local.remoteId?.let { remoteId -> runCatching { api.getCycle(remoteId) } }
+            val failure = remoteResult?.exceptionOrNull()?.toApiException()
+            if (failure != null && !isOfflineFailure(failure)) {
+                Result.failure(failure)
+            } else {
+                remoteResult?.getOrNull()?.let { persistRemoteCycle(it) }
+                val days = dao.getDaysForCycle(local.id).map { it.toDomain() }
+                Result.success((findCycle(local.id) ?: local).toDomain(days))
+            }
+        }
     } catch (e: Exception) {
-        val failure = e.toApiException()
-        dao.getCycleById(id)?.let { local ->
-            val days = dao.getDaysForCycle(id).map { it.toDomain() }
-            Result.success(local.toDomain(days))
-        } ?: Result.failure(failure)
+        Result.failure(e.toApiException())
     }
 
-    override suspend fun updateCycle(id: String, startDate: String?, endDate: String?, cycleLength: Int?, periodLength: Int?, status: String?, notes: String?): Result<MenstrualCycle> = try {
-        val updated = api.updateCycle(id, UpdateCycleRequestDto(
-            startDate = startDate,
-            endDate = endDate,
-            cycleLength = cycleLength,
-            periodLength = periodLength,
-            status = status,
-            notes = notes
-        ))
-        dao.insertCycle(updated.toEntity())
-        Result.success(updated.toDomain())
+    override suspend fun updateCycle(
+        id: String,
+        startDate: String?,
+        endDate: String?,
+        cycleLength: Int?,
+        periodLength: Int?,
+        status: String?,
+        notes: String?
+    ): Result<MenstrualCycle> = try {
+        val now = clock()
+        val current = findCycle(id) ?: return missingLocal("Ce cycle n'existe plus sur cet appareil.")
+        val updated = current.copy(
+            startDate = startDate ?: current.startDate,
+            endDate = endDate ?: current.endDate,
+            cycleLength = cycleLength ?: current.cycleLength,
+            periodLength = periodLength ?: current.periodLength,
+            status = status ?: current.status,
+            notes = notes ?: current.notes,
+            syncStatus = SyncStatus.PENDING.name,
+            updatedAt = now
+        )
+        val payload = CycleSyncPayload(
+            startDate = updated.startDate,
+            endDate = updated.endDate,
+            cycleLength = updated.cycleLength,
+            periodLength = updated.periodLength,
+            status = updated.status,
+            notes = updated.notes,
+            isNew = updated.remoteId == null,
+            remoteId = updated.remoteId
+        )
+        dao.insertCycleWithOutbox(
+            updated,
+            cycleOperation(updated, payload, OutboxOperationType.UPSERT, now)
+        )
+        syncScheduler.requestSync()
+        Result.success(updated.toDomain(dao.getDaysForCycle(updated.id).map { it.toDomain() }))
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         Result.failure(e.toApiException())
     }
 
     override suspend fun deleteCycle(id: String): Result<Unit> = try {
-        api.deleteCycle(id)
-        dao.deleteCycle(id)
+        val now = clock()
+        val cycle = findCycle(id) ?: return Result.success(Unit)
+        val operation = cycle.remoteId?.let { remoteId ->
+            val payload = CycleSyncPayload(
+                startDate = cycle.startDate,
+                notes = cycle.notes,
+                remoteId = remoteId
+            )
+            cycleOperation(
+                cycle,
+                payload,
+                OutboxOperationType.DELETE,
+                now
+            )
+        }
+        dao.deleteCycleWithOutbox(cycle.id, operation)
+        syncScheduler.requestSync()
         Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         Result.failure(e.toApiException())
     }
 
-    override suspend fun completeCycle(id: String, endDate: String, cycleLength: Int, periodLength: Int): Result<MenstrualCycle> = try {
-        val completed = api.completeCycle(id, endDate, cycleLength, periodLength)
-        dao.insertCycle(completed.toEntity())
-        Result.success(completed.toDomain())
+    override suspend fun completeCycle(
+        id: String,
+        endDate: String,
+        cycleLength: Int,
+        periodLength: Int
+    ): Result<MenstrualCycle> = try {
+        val now = clock()
+        val current = findCycle(id) ?: return missingLocal("Ce cycle n'existe plus sur cet appareil.")
+        val completed = current.copy(
+            endDate = endDate,
+            cycleLength = cycleLength,
+            periodLength = periodLength,
+            status = CycleStatus.COMPLETED.name,
+            syncStatus = SyncStatus.PENDING.name,
+            updatedAt = now
+        )
+        val payload = CycleSyncPayload(
+            startDate = completed.startDate,
+            endDate = endDate,
+            cycleLength = cycleLength,
+            periodLength = periodLength,
+            status = completed.status,
+            notes = completed.notes,
+            isNew = completed.remoteId == null,
+            isComplete = true,
+            remoteId = completed.remoteId
+        )
+        dao.insertCycleWithOutbox(
+            completed,
+            cycleOperation(completed, payload, OutboxOperationType.UPSERT, now)
+        )
+        syncScheduler.requestSync()
+        Result.success(completed.toDomain(dao.getDaysForCycle(completed.id).map { it.toDomain() }))
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         Result.failure(e.toApiException())
     }
+
+    // --- Days ---
 
     override suspend fun getCycleDays(cycleId: String): Result<List<CycleDay>> = try {
-        val remote = api.getCycleDays(cycleId)
-        dao.insertDays(remote.map { it.toEntity() })
-        Result.success(remote.map { it.toDomain() })
+        val local = findCycle(cycleId)
+        if (local == null) {
+            val remote = api.getCycleDays(cycleId)
+            remote.forEach { persistRemoteDay(it) }
+            Result.success(remote.map { it.toDomain() })
+        } else {
+            // Hors ligne ou cycle jamais envoyé : Room reste la vérité locale.
+            runCatching { local.remoteId?.let { api.getCycleDays(it) } }
+                .getOrNull()
+                ?.forEach { persistRemoteDay(it) }
+            Result.success(dao.getDaysForCycle(local.id).map { it.toDomain() })
+        }
     } catch (e: Exception) {
-        // Hors ligne : les jours déjà synchronisés restent consultables.
         Result.success(dao.getDaysForCycle(cycleId).map { it.toDomain() })
     }
 
-    override suspend fun addCycleDay(cycleId: String, date: String, flow: String, painLevel: Int?, mood: String?, temperature: Float?, weight: Float?, medications: String?, notes: String?, symptomIds: List<String>?): Result<CycleDay> = try {
-        val day = api.addCycleDay(cycleId, CycleDayRequestDto(
+    override suspend fun addCycleDay(
+        cycleId: String,
+        date: String,
+        flow: String,
+        painLevel: Int?,
+        mood: String?,
+        temperature: Float?,
+        weight: Float?,
+        medications: String?,
+        notes: String?,
+        symptomIds: List<String>?
+    ): Result<CycleDay> = try {
+        val now = clock()
+        val cycle = findCycle(cycleId) ?: return missingLocal("Ce cycle n'existe plus sur cet appareil.")
+        val existing = dao.getDayByCycleAndDate(cycle.id, date)
+        val day = DayEntity(
+            id = existing?.id ?: UUID.randomUUID().toString(),
+            cycleId = cycle.id,
             date = date,
             flow = flow,
             painLevel = painLevel,
@@ -109,44 +275,105 @@ class MenstrualRepositoryImpl(
             weight = weight,
             medications = medications,
             notes = notes,
-            symptomIds = symptomIds
-        ))
-        dao.insertDay(day.toEntity())
-        Result.success(day.toDomain())
+            remoteId = existing?.remoteId,
+            syncStatus = SyncStatus.PENDING.name,
+            updatedAt = now
+        )
+        val payload = day.payload(isNew = day.remoteId == null)
+        dao.upsertDayWithOutbox(
+            day,
+            dayOperation(day, payload, OutboxOperationType.UPSERT, now),
+            symptomIds
+        )
+        syncScheduler.requestSync()
+        Result.success(day.toDomain(dao.getSymptomsForDay(day.id).map { it.toDomain() }))
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         Result.failure(e.toApiException())
     }
 
-    override suspend fun updateCycleDay(cycleId: String, dayId: String, flow: String?, painLevel: Int?, mood: String?, temperature: Float?, weight: Float?, medications: String?, notes: String?): Result<CycleDay> = try {
-        val updated = api.updateCycleDay(cycleId, dayId, CycleDayRequestDto(
-            flow = flow,
-            painLevel = painLevel,
-            mood = mood,
-            temperature = temperature,
-            weight = weight,
-            medications = medications,
-            notes = notes
-        ))
-        dao.insertDay(updated.toEntity())
+    override suspend fun updateCycleDay(
+        cycleId: String,
+        dayId: String,
+        flow: String?,
+        painLevel: Int?,
+        mood: String?,
+        temperature: Float?,
+        weight: Float?,
+        medications: String?,
+        notes: String?
+    ): Result<CycleDay> = try {
+        val now = clock()
+        val current = findDay(dayId) ?: return missingLocal("Cette journée n'existe plus sur cet appareil.")
+        val updated = current.copy(
+            flow = flow ?: current.flow,
+            painLevel = painLevel ?: current.painLevel,
+            mood = mood ?: current.mood,
+            temperature = temperature ?: current.temperature,
+            weight = weight ?: current.weight,
+            medications = medications ?: current.medications,
+            notes = notes ?: current.notes,
+            syncStatus = SyncStatus.PENDING.name,
+            updatedAt = now
+        )
+        dao.upsertDayWithOutbox(
+            updated,
+            dayOperation(updated, updated.payload(isNew = updated.remoteId == null), OutboxOperationType.UPSERT, now)
+        )
+        syncScheduler.requestSync()
         Result.success(updated.toDomain())
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         Result.failure(e.toApiException())
     }
 
     override suspend fun deleteCycleDay(cycleId: String, dayId: String): Result<Unit> = try {
-        api.deleteCycleDay(cycleId, dayId)
-        dao.deleteDay(dayId)
+        val now = clock()
+        val day = findDay(dayId) ?: return Result.success(Unit)
+        val cycle = findCycle(day.cycleId)
+        val operation = if (day.remoteId != null && cycle != null) {
+            val payload = DaySyncPayload(
+                date = day.date,
+                remoteId = day.remoteId,
+                remoteCycleId = cycle.remoteId ?: cycle.id
+            )
+            dayOperation(day, payload, OutboxOperationType.DELETE, now)
+        } else {
+            null
+        }
+        dao.deleteDayWithOutbox(day.id, operation)
+        syncScheduler.requestSync()
         Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         Result.failure(e.toApiException())
     }
 
-    override suspend fun attachSymptomsToDay(cycleId: String, dayId: String, symptoms: List<Pair<String, Int>>): Result<Unit> = try {
-        api.attachSymptomsToDay(cycleId, dayId, symptoms)
+    override suspend fun attachSymptomsToDay(
+        cycleId: String,
+        dayId: String,
+        symptoms: List<Pair<String, Int>>
+    ): Result<Unit> = try {
+        val now = clock()
+        val current = findDay(dayId) ?: return missingLocal("Cette journée n'existe plus sur cet appareil.")
+        val updated = current.copy(syncStatus = SyncStatus.PENDING.name, updatedAt = now)
+        dao.upsertDayWithOutbox(
+            updated,
+            dayOperation(updated, updated.payload(isNew = updated.remoteId == null), OutboxOperationType.UPSERT, now),
+            symptoms.map { it.first }
+        )
+        syncScheduler.requestSync()
         Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         Result.failure(e.toApiException())
     }
+
+    // --- Symptoms ---
 
     override suspend fun getSymptoms(): Result<List<Symptom>> = try {
         val remote = api.getSymptoms()
@@ -155,6 +382,8 @@ class MenstrualRepositoryImpl(
     } catch (e: Exception) {
         Result.success(dao.getAllSymptoms().map { it.toDomain() })
     }
+
+    // --- Predictions ---
 
     override suspend fun getPredictions(): Result<Prediction> {
         return try {
@@ -178,12 +407,14 @@ class MenstrualRepositoryImpl(
     override suspend fun getDashboard(): Result<MenstrualDashboard> {
         return try {
             val remote = api.getDashboard()
-            remote.activeCycle?.let { dao.insertCycle(it.toEntity()) }
-            remote.activeCycle?.cycleDays?.map { it.toEntity() }?.let { dao.insertDays(it) }
+            remote.activeCycle?.let { persistRemoteCycle(it) }
             val dashboard = remote.toDomain()
             dashboard.predictions?.let { persistPrediction(it) } ?: clearPredictionCache()
-            Result.success(dashboard)
+            // Room est la source de vérité des cycles : une saisie locale en
+            // attente reste visible après un rafraîchissement réussi.
+            Result.success(dashboard.copy(activeCycle = loadActiveCycleFromRoom() ?: dashboard.activeCycle))
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             val failure = e.toApiException()
             if (!isOfflineFailure(failure)) {
                 Result.failure(failure)
@@ -223,6 +454,105 @@ class MenstrualRepositoryImpl(
             }
         }
     }
+
+    // --- Persistance distante protégée ---
+
+    /**
+     * Une réponse serveur ne doit pas écraser une modification locale pas
+     * encore envoyée. On ignore donc l'entité distante si la ligne locale est
+     * `PENDING` ou `FAILED`.
+     */
+    private suspend fun persistRemoteCycle(dto: CycleDto, persistDays: Boolean = true) {
+        val existing = dao.getCycleById(dto.id)
+        if (existing == null || existing.syncStatus == SyncStatus.SYNCED.name) {
+            dao.insertCycle(dto.toEntity())
+        }
+        if (persistDays) dto.cycleDays.forEach { persistRemoteDay(it) }
+    }
+
+    private suspend fun persistRemoteDay(dto: CycleDayDto) {
+        val existing = dao.getDayById(dto.id)
+        if (existing == null || existing.syncStatus == SyncStatus.SYNCED.name) {
+            dao.insertDay(dto.toEntity())
+        }
+    }
+
+    private suspend fun loadActiveCycleFromRoom(): MenstrualCycle? {
+        val cycle = dao.getActiveCycle(CycleStatus.ACTIVE) ?: return null
+        return cycle.toDomain(dao.getDaysForCycle(cycle.id).map { it.toDomain() })
+    }
+
+    private suspend fun findCycle(id: String): CycleEntity? =
+        dao.getCycleById(id) ?: dao.getCycleByRemoteId(id)
+
+    private suspend fun findDay(id: String): DayEntity? =
+        dao.getDayById(id) ?: dao.getDayByRemoteId(id)
+
+    // --- Outbox (#6) ---
+
+    private suspend fun cycleOperation(
+        cycle: CycleEntity,
+        payload: CycleSyncPayload,
+        type: OutboxOperationType,
+        now: Long
+    ): OutboxEntity {
+        val existing = dao.getOutboxForEntity(OutboxEntityType.CYCLE.name, cycle.id)
+        return OutboxEntity(
+            id = existing?.id ?: UUID.randomUUID().toString(),
+            entityType = OutboxEntityType.CYCLE.name,
+            entityId = cycle.id,
+            operationType = type.name,
+            payload = NetworkJson.encodeToString(payload),
+            priority = PRIORITY_CYCLE,
+            state = OutboxEntity.STATE_PENDING,
+            attempts = 0,
+            lastError = null,
+            createdAt = existing?.createdAt ?: now,
+            updatedAt = now
+        )
+    }
+
+    private suspend fun dayOperation(
+        day: DayEntity,
+        payload: DaySyncPayload,
+        type: OutboxOperationType,
+        now: Long
+    ): OutboxEntity {
+        val existing = dao.getOutboxForEntity(OutboxEntityType.DAY.name, day.id)
+        return OutboxEntity(
+            id = existing?.id ?: UUID.randomUUID().toString(),
+            entityType = OutboxEntityType.DAY.name,
+            entityId = day.id,
+            operationType = type.name,
+            payload = NetworkJson.encodeToString(payload),
+            priority = PRIORITY_DAY,
+            state = OutboxEntity.STATE_PENDING,
+            attempts = 0,
+            lastError = null,
+            createdAt = existing?.createdAt ?: now,
+            updatedAt = now
+        )
+    }
+
+    private fun DayEntity.payload(isNew: Boolean) = DaySyncPayload(
+        date = date,
+        flow = flow,
+        painLevel = painLevel,
+        mood = mood,
+        temperature = temperature,
+        weight = weight,
+        medications = medications,
+        notes = notes,
+        isNew = isNew,
+        remoteId = remoteId
+    )
+
+    private companion object {
+        const val PRIORITY_CYCLE = 0
+        const val PRIORITY_DAY = 1
+    }
+
+    // --- Repli local (prédiction et calendrier) ---
 
     private suspend fun persistCalendarMonth(month: String, days: List<CalendarDay>) {
         runCatching {
@@ -405,7 +735,7 @@ class MenstrualRepositoryImpl(
     }
 
     private fun computeLocalStats(
-        completedCycles: List<com.drcmind.cleaapp.data.local.room.entity.CycleEntity>
+        completedCycles: List<CycleEntity>
     ): MenstrualStats {
         if (completedCycles.isEmpty()) return MenstrualStats(0, 28, 5, 0)
         val lengths = completedCycles.mapNotNull { it.cycleLength }.filter { it > 0 }
@@ -433,6 +763,10 @@ class MenstrualRepositoryImpl(
             message = "Les prédictions ne sont pas encore disponibles.",
             kind = ApiErrorKind.SERVER
         )
+    )
+
+    private fun <T> missingLocal(message: String): Result<T> = Result.failure(
+        ApiException(ApiError(message = message, kind = ApiErrorKind.NOT_FOUND))
     )
 
     private fun today(): String = todayProvider()

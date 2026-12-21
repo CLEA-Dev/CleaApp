@@ -76,7 +76,7 @@ class PredictionCacheDeviceTest {
     }
 
     @Test
-    fun laMigrationV1VersV3ConserveLHistoriqueEtCreeLeCalendrier() = runBlocking {
+    fun laMigrationV1VersV4ConserveLHistoriqueEtPrepareLaSynchronisation() = runBlocking {
         val harness = newHarness()
         createV1Database(harness.databaseName, harness.passphrase)
 
@@ -127,7 +127,47 @@ class PredictionCacheDeviceTest {
             migrated.menstrualDao.getCalendarDays("2026-08").isEmpty()
         )
 
-        assertEquals(3, migrated.openHelper.writableDatabase.version)
+        val migratedCycle = cycles.first()
+        assertEquals("c1", migratedCycle.remoteId)
+        assertEquals("SYNCED", migratedCycle.syncStatus)
+        assertEquals("d1", migrated.menstrualDao.getDayById("d1")?.remoteId)
+        assertTrue(
+            "La file de synchronisation doit exister et être vide",
+            migrated.menstrualDao.getPendingOutbox().isEmpty()
+        )
+
+        migrated.menstrualDao.insertCycle(
+            com.drcmind.cleaapp.data.local.room.entity.CycleEntity(
+                id = "local-offline",
+                startDate = "2026-05-01",
+                endDate = null,
+                cycleLength = null,
+                periodLength = null,
+                status = "ACTIVE",
+                notes = null,
+                remoteId = null,
+                syncStatus = "PENDING",
+                updatedAt = 1_000L
+            )
+        )
+        migrated.menstrualDao.upsertOutbox(
+            com.drcmind.cleaapp.data.local.room.entity.OutboxEntity(
+                id = "op-1",
+                entityType = "CYCLE",
+                entityId = "local-offline",
+                operationType = "UPSERT",
+                payload = "{}",
+                priority = 0,
+                state = "PENDING",
+                attempts = 0,
+                lastError = null,
+                createdAt = 1_000L,
+                updatedAt = 1_000L
+            )
+        )
+        assertEquals(1, migrated.menstrualDao.getPendingOutbox().size)
+
+        assertEquals(4, migrated.openHelper.writableDatabase.version)
         migrated.close()
     }
 

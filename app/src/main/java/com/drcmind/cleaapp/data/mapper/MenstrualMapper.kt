@@ -112,7 +112,10 @@ fun CycleDto.toEntity(): CycleEntity {
         cycleLength = cycleLength,
         periodLength = periodLength,
         status = status.name,
-        notes = notes
+        notes = notes,
+        remoteId = id,
+        syncStatus = SyncStatus.SYNCED.name,
+        updatedAt = 0L
     )
 }
 
@@ -127,7 +130,10 @@ fun CycleDayDto.toEntity(): DayEntity {
         temperature = temperature,
         weight = weight,
         medications = medications,
-        notes = notes
+        notes = notes,
+        remoteId = id,
+        syncStatus = SyncStatus.SYNCED.name,
+        updatedAt = 0L
     )
 }
 
@@ -152,7 +158,8 @@ fun CycleEntity.toDomain(days: List<CycleDay> = emptyList()): MenstrualCycle {
         periodLength = periodLength,
         status = status,
         notes = notes,
-        cycleDays = days
+        cycleDays = days,
+        syncStatus = SyncStatus.fromWire(syncStatus)
     )
 }
 
@@ -167,7 +174,8 @@ fun DayEntity.toDomain(symptoms: List<Symptom> = emptyList()): CycleDay {
         weight = weight,
         medications = medications,
         notes = notes,
-        symptoms = symptoms
+        symptoms = symptoms,
+        syncStatus = SyncStatus.fromWire(syncStatus)
     )
 }
 

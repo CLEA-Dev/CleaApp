@@ -11,7 +11,9 @@ data class MenstrualCycle(
     val periodLength: Int?,
     val status: String,
     val notes: String?,
-    val cycleDays: List<CycleDay> = emptyList()
+    val cycleDays: List<CycleDay> = emptyList(),
+    /** État de synchronisation local (#6). */
+    val syncStatus: SyncStatus = SyncStatus.SYNCED
 )
 
 fun MenstrualCycle.getCurrentDay(): Int {
@@ -34,7 +36,9 @@ data class CycleDay(
     val weight: Float?,
     val medications: String?,
     val notes: String?,
-    val symptoms: List<Symptom> = emptyList()
+    val symptoms: List<Symptom> = emptyList(),
+    /** État de synchronisation local (#6). */
+    val syncStatus: SyncStatus = SyncStatus.SYNCED
 )
 
 data class Symptom(
