@@ -1,6 +1,7 @@
-package com.drcmind.cleaapp.ui.auth.onboarding
+﻿package com.drcmind.cleaapp.ui.auth.onboarding
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
@@ -15,7 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -31,12 +33,11 @@ fun OnboardingScreen(
     val pagerState = rememberPagerState(pageCount = { onboardingPages.size })
     val scope = rememberCoroutineScope()
 
-    // Soft white background
-    Column(modifier = Modifier
-        .fillMaxSize()
-        .background(MaterialTheme.colorScheme.surface)) {
-        
-        // Header with Skip Button
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface)
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -52,14 +53,13 @@ fun OnboardingScreen(
                 }
             ) {
                 Text(
-                    text = "Passer", 
+                    text = "Passer",
                     color = MaterialTheme.colorScheme.secondary,
                     style = MaterialTheme.typography.labelMedium
                 )
             }
         }
 
-        // Pager Content
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.weight(1f),
@@ -69,22 +69,27 @@ fun OnboardingScreen(
             PagerScreen(onboardingPage = onboardingPages[position])
         }
 
-        // Footer
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp, vertical = 40.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Pager Indicator (Lime Green for active, Light Grey for inactive)
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(bottom = 32.dp)
             ) {
                 repeat(onboardingPages.size) { iteration ->
                     val isCurrentPage = pagerState.currentPage == iteration
-                    val color = if (isCurrentPage) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.surfaceVariant
-                    val width by animateDpAsState(if (isCurrentPage) 32.dp else 10.dp, label = "indicator_width")
+                    val color = if (isCurrentPage) {
+                        MaterialTheme.colorScheme.tertiary
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    }
+                    val width by animateDpAsState(
+                        targetValue = if (isCurrentPage) 32.dp else 10.dp,
+                        label = "indicator_width"
+                    )
                     Box(
                         modifier = Modifier
                             .height(10.dp)
@@ -95,7 +100,6 @@ fun OnboardingScreen(
                 }
             }
 
-            // Next / Start Button
             Button(
                 onClick = {
                     scope.launch {
@@ -109,7 +113,7 @@ fun OnboardingScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp), // 48px minimum as per guidelines, 56 is more tactile
+                    .height(56.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
@@ -127,18 +131,17 @@ fun OnboardingScreen(
 
 @Composable
 fun PagerScreen(onboardingPage: OnboardingPage) {
-    // Card with soft ambient shadow
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight(0.85f)
             .shadow(
-                elevation = 12.dp, 
-                shape = RoundedCornerShape(24.dp), 
+                elevation = 12.dp,
+                shape = RoundedCornerShape(24.dp),
                 ambientColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.1f),
                 spotColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.1f)
             )
-            .background(Color(0xFFFFFFFF), RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(24.dp))
             .padding(32.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -146,18 +149,20 @@ fun PagerScreen(onboardingPage: OnboardingPage) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // Placeholder for an illustration/icon
             Box(
                 modifier = Modifier
-                    .size(200.dp)
+                    .size(220.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "Illustration", 
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    style = MaterialTheme.typography.labelMedium
+                Image(
+                    painter = painterResource(id = onboardingPage.imageRes),
+                    contentDescription = onboardingPage.imageContentDescription,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(20.dp),
+                    contentScale = ContentScale.Fit
                 )
             }
 
