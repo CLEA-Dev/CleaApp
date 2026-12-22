@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -52,19 +51,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.drcmind.cleaapp.domain.model.PredictionSource
 import com.drcmind.cleaapp.domain.model.getCurrentDay
 import com.drcmind.cleaapp.domain.model.getPhaseName
-import com.drcmind.cleaapp.domain.model.uncertaintyNote
 import com.drcmind.cleaapp.ui.components.CleaLogo
 import com.drcmind.cleaapp.ui.components.SyncStatusBanner
+import com.drcmind.cleaapp.ui.home.DailyMessageCard
+import com.drcmind.cleaapp.ui.home.HomeShortcutCards
+import com.drcmind.cleaapp.ui.home.HomeViewModel
+import com.drcmind.cleaapp.ui.home.NextRuleCard
 import com.drcmind.cleaapp.ui.menstrual.components.ActionSmallCard
 import com.drcmind.cleaapp.ui.menstrual.components.AddLogBottomSheet
 import com.drcmind.cleaapp.ui.menstrual.components.CompleteCycleDialog
 import com.drcmind.cleaapp.ui.menstrual.components.CycleStatusCard
-import com.drcmind.cleaapp.ui.menstrual.components.HygieneTipCard
 import com.drcmind.cleaapp.ui.menstrual.components.MenstrualCalendar
-import com.drcmind.cleaapp.ui.menstrual.components.PredictionBanner
 import com.drcmind.cleaapp.ui.menstrual.components.StartCycleCard
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -76,9 +75,14 @@ import java.util.Locale
 @Composable
 fun MenstrualDashboardScreen(
     viewModel: MenstrualViewModel = koinViewModel(),
-    onNavigateToProfile: () -> Unit
+    onNavigateToProfile: () -> Unit,
+    homeViewModel: HomeViewModel = koinViewModel(),
+    onNavigateToGuides: () -> Unit = {},
+    onNavigateToPlanning: () -> Unit = {},
+    onNavigateToAccount: () -> Unit = onNavigateToProfile
 ) {
     val state by viewModel.state.collectAsState()
+    val homeState by homeViewModel.state.collectAsState()
     var showAddLogSheet by remember { mutableStateOf(false) }
     var showCompleteDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -108,10 +112,7 @@ fun MenstrualDashboardScreen(
                     )
                 },
                 actions = {
-                    IconButton(onClick = { /* Notifications */ }) {
-                        Icon(Icons.Default.Notifications, contentDescription = null)
-                    }
-                    IconButton(onClick = onNavigateToProfile) {
+                    IconButton(onClick = onNavigateToAccount) {
                         state.user?.name?.let { name ->
                             Surface(
                                 modifier = Modifier.size(32.dp),
@@ -197,46 +198,95 @@ fun MenstrualDashboardScreen(
                     }
                     
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        HygieneTipCard()
+                        DailyMessageCard(
+                            message = homeState.dashboard?.message,
+                            isLoading = homeState.isLoading,
+                            error = homeState.error,
+                            fromCache = homeState.dashboard?.fromCache == true,
+                            onRetry = homeViewModel::refreshDashboard
+                        )
+                    }
+
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        NextRuleCard(
+                            info = homeState.dashboard?.nextPeriod,
+                            isLoading = homeState.isLoading,
+                            error = homeState.error,
+                            fromCache = homeState.dashboard?.fromCache == true,
+                            onRetry = homeViewModel::refreshDashboard
+                        )
+                    }
+
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        HomeShortcutCards(
+                            onGuides = onNavigateToGuides,
+                            onPlanning = onNavigateToPlanning,
+                            onAccount = onNavigateToAccount
+                        )
                     }
 
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Text(text = "Mon Cycle", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     }
 
-                    if (dashboard?.activeCycle == null) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            StartCycleCard(onStart = { viewModel.startNewCycle() })
+                    when {
+                        dashboard?.activeCycle == null && state.error != null && dashboard == null -> {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                                    shape = RoundedCornerShape(16.dp)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "Impossible de charger votre cycle pour le moment.",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = state.error ?: "Vérifiez votre connexion puis réessayez.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onErrorContainer
+                                        )
+                                        Button(onClick = { viewModel.refreshAll() }) {
+                                            Text("Réessayer")
+                                        }
+                                    }
+                                }
+                            }
                         }
-                    } else {
-                        item {
-                            val currentDay = dashboard.activeCycle.getCurrentDay()
-                            val totalDays = dashboard.stats.averageCycleLength.takeIf { it > 0 }
-                                ?: dashboard.activeCycle.cycleLength
-                                ?: 28
-                            val phase = dashboard.getPhaseName()
 
-                            CycleStatusCard(
-                                day = currentDay,
-                                totalDays = totalDays,
-                                phaseName = phase,
-                                description = "Votre énergie est au sommet. Moment idéal pour briller et diriger."
-                            )
+                        dashboard?.activeCycle == null -> {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                StartCycleCard(onStart = { viewModel.startNewCycle() })
+                            }
+                        }
+
+                        else -> {
+                            item {
+                                val activeCycle = requireNotNull(dashboard.activeCycle)
+                                val currentDay = activeCycle.getCurrentDay()
+                                val totalDays = dashboard.stats.averageCycleLength.takeIf { it > 0 }
+                                    ?: activeCycle.cycleLength
+                                    ?: 28
+                                val phase = dashboard.getPhaseName()
+
+                                CycleStatusCard(
+                                    day = currentDay,
+                                    totalDays = totalDays,
+                                    phaseName = phase,
+                                    description = "Votre énergie est au sommet. Moment idéal pour briller et diriger."
+                                )
+                            }
                         }
                     }
 
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            dashboard?.predictions?.let { pred ->
-                                PredictionBanner(
-                                    text = "Prochaines règles le ${pred.predictedPeriodStart}",
-                                    subText = "Fenêtre fertile du ${pred.fertilityStart} au ${pred.fertilityEnd}",
-                                    confidence = pred.confidence,
-                                    note = pred.uncertaintyNote(),
-                                    isOffline = pred.source != PredictionSource.REMOTE
-                                )
-                            }
-
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -306,8 +356,8 @@ fun MenstrualDashboardScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             ActionSmallCard(
-                                title = "Analyses",
-                                onClick = { /* Bientôt disponible */ },
+                                title = "Guides",
+                                onClick = onNavigateToGuides,
                                 modifier = Modifier.weight(1f)
                             )
                         }

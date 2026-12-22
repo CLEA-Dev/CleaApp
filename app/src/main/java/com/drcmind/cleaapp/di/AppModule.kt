@@ -1,17 +1,21 @@
 package com.drcmind.cleaapp.di
 
 import com.drcmind.cleaapp.data.local.datastore.AuthDataStore
+import com.drcmind.cleaapp.data.local.datastore.HomeCacheDataStore
 import com.drcmind.cleaapp.data.local.network.AndroidConnectivityProvider
 import com.drcmind.cleaapp.data.local.room.CleaDatabase
 import com.drcmind.cleaapp.data.local.room.EncryptedDatabaseFactory
 import com.drcmind.cleaapp.data.local.security.DatabaseKeyProvider
 import com.drcmind.cleaapp.data.local.session.SessionPurger
 import com.drcmind.cleaapp.data.remote.api.AuthApi
+import com.drcmind.cleaapp.data.remote.api.HomeApiService
 import com.drcmind.cleaapp.data.remote.api.MenstrualApiService
 import com.drcmind.cleaapp.data.remote.auth.AuthDataStoreTokenProvider
 import com.drcmind.cleaapp.data.remote.auth.AuthSessionManager
 import com.drcmind.cleaapp.data.remote.auth.TokenProvider
 import com.drcmind.cleaapp.data.repository.AuthRepositoryImpl
+import com.drcmind.cleaapp.data.repository.HomeCache
+import com.drcmind.cleaapp.data.repository.HomeRepositoryImpl
 import com.drcmind.cleaapp.data.repository.MenstrualRepositoryImpl
 import com.drcmind.cleaapp.data.repository.RemoteSessionValidator
 import com.drcmind.cleaapp.data.sync.ApiSyncRemote
@@ -20,6 +24,7 @@ import com.drcmind.cleaapp.data.sync.RoomOutboxStore
 import com.drcmind.cleaapp.data.sync.WorkManagerSyncScheduler
 import com.drcmind.cleaapp.domain.repository.AuthRepository
 import com.drcmind.cleaapp.domain.repository.ConnectivityProvider
+import com.drcmind.cleaapp.domain.repository.HomeRepository
 import com.drcmind.cleaapp.domain.repository.LocalSessionPurger
 import com.drcmind.cleaapp.domain.repository.MenstrualRepository
 import com.drcmind.cleaapp.domain.repository.SessionIdentityWriter
@@ -31,6 +36,7 @@ import com.drcmind.cleaapp.domain.sync.SyncEngine
 import com.drcmind.cleaapp.ui.auth.login.LoginViewModel
 import com.drcmind.cleaapp.ui.auth.login.SignInViewModel
 import com.drcmind.cleaapp.ui.auth.splash.SplashViewModel
+import com.drcmind.cleaapp.ui.home.HomeViewModel
 import com.drcmind.cleaapp.ui.menstrual.MenstrualViewModel
 import com.drcmind.cleaapp.ui.profile.ProfileViewModel
 import com.drcmind.cleaapp.ui.session.StartupSessionStatus
@@ -47,7 +53,7 @@ val appModule = module {
 
     // Session & authentification réseau
     single<TokenProvider> { AuthDataStoreTokenProvider(get()) }
-    single { SessionPurger(get(), get(), get()) }
+    single { SessionPurger(get(), get(), get(), get()) }
     single { AuthSessionManager(get(), get()) }
     single<LocalSessionPurger> { get<SessionPurger>() }
 
@@ -60,6 +66,8 @@ val appModule = module {
     // Data Layer - Remote
     single { AuthApi(get()) }
     single { MenstrualApiService(get()) }
+    single { HomeApiService(get()) }
+    single<HomeCache> { HomeCacheDataStore(androidContext()) }
 
     // Synchronisation hors ligne (#6)
     single<ConnectivityProvider> { AndroidConnectivityProvider(androidContext()) }
@@ -72,11 +80,13 @@ val appModule = module {
     // Repositories
     single<AuthRepository> { AuthRepositoryImpl(get(), get(), get()) }
     single<MenstrualRepository> { MenstrualRepositoryImpl(get(), get(), get()) }
-    
+    single<HomeRepository> { HomeRepositoryImpl(get(), get()) }
+
     // UI Layer - ViewModels
     viewModelOf(::SplashViewModel)
     viewModelOf(::LoginViewModel)
     viewModelOf(::SignInViewModel)
     viewModelOf(::ProfileViewModel)
     viewModelOf(::MenstrualViewModel)
+    viewModelOf(::HomeViewModel)
 }

@@ -3,6 +3,7 @@ package com.drcmind.cleaapp.data.local.session
 import android.util.Log
 import com.drcmind.cleaapp.data.local.datastore.AuthDataStore
 import com.drcmind.cleaapp.data.local.room.dao.MenstrualDao
+import com.drcmind.cleaapp.data.repository.HomeCache
 import com.drcmind.cleaapp.domain.repository.LocalSessionPurger
 
 /**
@@ -18,7 +19,8 @@ import com.drcmind.cleaapp.domain.repository.LocalSessionPurger
 class SessionPurger(
     private val dao: MenstrualDao,
     private val authDataStore: AuthDataStore,
-    private val cookiesStorage: SessionCookieStorage
+    private val cookiesStorage: SessionCookieStorage,
+    private val homeCache: HomeCache? = null
 ) : LocalSessionPurger {
 
     override suspend fun purge() {
@@ -28,6 +30,9 @@ class SessionPurger(
 
         runCatching { cookiesStorage.clear() }
             .onFailure { Log.w(TAG, "Échec de la purge des cookies", it) }
+
+        runCatching { homeCache?.clear() }
+            .onFailure { Log.w(TAG, "Échec de la purge du cache d'accueil", it) }
 
         // Données de santé locales, dans l'ordre des clés étrangères.
         runCatching {
