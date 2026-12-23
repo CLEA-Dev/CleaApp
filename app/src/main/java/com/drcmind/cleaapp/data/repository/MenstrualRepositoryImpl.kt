@@ -70,14 +70,18 @@ class MenstrualRepositoryImpl(
     }
 
     override suspend fun createCycle(startDate: String, notes: String?): Result<MenstrualCycle> = try {
+        val validStart = when (val result = CycleInputValidator.validateStartDate(startDate, today())) {
+            is CycleInputResult.Invalid -> return validationFailure(result.message)
+            is CycleInputResult.Valid -> result.value
+        }
         val now = clock()
-        val duplicate = dao.getPendingCycleByStartDate(startDate)
+        val duplicate = dao.getPendingCycleByStartDate(validStart)
         if (duplicate != null) {
             Result.success(duplicate.toDomain())
         } else {
             val cycle = CycleEntity(
                 id = UUID.randomUUID().toString(),
-                startDate = startDate,
+                startDate = validStart,
                 endDate = null,
                 cycleLength = null,
                 periodLength = null,
@@ -88,7 +92,7 @@ class MenstrualRepositoryImpl(
                 updatedAt = now
             )
             val payload = CycleSyncPayload(
-                startDate = startDate,
+                startDate = validStart,
                 notes = notes,
                 isNew = true
             )
@@ -134,9 +138,31 @@ class MenstrualRepositoryImpl(
     ): Result<MenstrualCycle> = try {
         val now = clock()
         val current = findCycle(id) ?: return missingLocal("Ce cycle n'existe plus sur cet appareil.")
+        val validStart = when (val result = CycleInputValidator.validateStartDate(
+            startDate ?: current.startDate,
+            today()
+        )) {
+            is CycleInputResult.Invalid -> return validationFailure(result.message)
+            is CycleInputResult.Valid -> result.value
+        }
+        val validEnd = when (val candidate = endDate ?: current.endDate) {
+            null -> null
+            else -> when (val result = CycleInputValidator.validateEndDate(candidate, validStart, today())) {
+                is CycleInputResult.Invalid -> return validationFailure(result.message)
+                is CycleInputResult.Valid -> result.value
+            }
+        }
+        cycleLength?.let {
+            val result = CycleInputValidator.validateCycleLengthRange(it)
+            if (result is CycleInputResult.Invalid) return validationFailure(result.message)
+        }
+        periodLength?.let {
+            val result = CycleInputValidator.validatePeriodLengthRange(it)
+            if (result is CycleInputResult.Invalid) return validationFailure(result.message)
+        }
         val updated = current.copy(
-            startDate = startDate ?: current.startDate,
-            endDate = endDate ?: current.endDate,
+            startDate = validStart,
+            endDate = validEnd,
             cycleLength = cycleLength ?: current.cycleLength,
             periodLength = periodLength ?: current.periodLength,
             status = status ?: current.status,
@@ -199,19 +225,36 @@ class MenstrualRepositoryImpl(
     ): Result<MenstrualCycle> = try {
         val now = clock()
         val current = findCycle(id) ?: return missingLocal("Ce cycle n'existe plus sur cet appareil.")
+        val validEnd = when (val result = CycleInputValidator.validateEndDate(endDate, current.startDate, today())) {
+            is CycleInputResult.Invalid -> return validationFailure(result.message)
+            is CycleInputResult.Valid -> result.value
+        }
+        val derivedCycleLength = CycleInputValidator.deriveCycleLength(current.startDate, validEnd)
+            ?: return validationFailure("La durée du cycle ne peut pas être calculée à partir de ces dates.")
+        val validCycleLength = when (val result = CycleInputValidator.validateCycleLength(
+            cycleLength.toString(),
+            derivedCycleLength
+        )) {
+            is CycleInputResult.Invalid -> return validationFailure(result.message)
+            is CycleInputResult.Valid -> result.value
+        }
+        val validPeriodLength = when (val result = CycleInputValidator.validatePeriodLengthRange(periodLength)) {
+            is CycleInputResult.Invalid -> return validationFailure(result.message)
+            is CycleInputResult.Valid -> result.value
+        }
         val completed = current.copy(
-            endDate = endDate,
-            cycleLength = cycleLength,
-            periodLength = periodLength,
+            endDate = validEnd,
+            cycleLength = validCycleLength,
+            periodLength = validPeriodLength,
             status = CycleStatus.COMPLETED.name,
             syncStatus = SyncStatus.PENDING.name,
             updatedAt = now
         )
         val payload = CycleSyncPayload(
             startDate = completed.startDate,
-            endDate = endDate,
-            cycleLength = cycleLength,
-            periodLength = periodLength,
+            endDate = validEnd,
+            cycleLength = validCycleLength,
+            periodLength = validPeriodLength,
             status = completed.status,
             notes = completed.notes,
             isNew = completed.remoteId == null,
@@ -261,13 +304,17 @@ class MenstrualRepositoryImpl(
         notes: String?,
         symptomIds: List<String>?
     ): Result<CycleDay> = try {
+        val validDate = when (val result = CycleInputValidator.validateDayDate(date, today())) {
+            is CycleInputResult.Invalid -> return validationFailure(result.message)
+            is CycleInputResult.Valid -> result.value
+        }
         val now = clock()
         val cycle = findCycle(cycleId) ?: return missingLocal("Ce cycle n'existe plus sur cet appareil.")
-        val existing = dao.getDayByCycleAndDate(cycle.id, date)
+        val existing = dao.getDayByCycleAndDate(cycle.id, validDate)
         val day = DayEntity(
             id = existing?.id ?: UUID.randomUUID().toString(),
             cycleId = cycle.id,
-            date = date,
+            date = validDate,
             flow = flow,
             painLevel = painLevel,
             mood = mood,
@@ -767,6 +814,10 @@ class MenstrualRepositoryImpl(
 
     private fun <T> missingLocal(message: String): Result<T> = Result.failure(
         ApiException(ApiError(message = message, kind = ApiErrorKind.NOT_FOUND))
+    )
+
+    private fun <T> validationFailure(message: String): Result<T> = Result.failure(
+        ApiException(ApiError(message = message, kind = ApiErrorKind.VALIDATION))
     )
 
     private fun today(): String = todayProvider()

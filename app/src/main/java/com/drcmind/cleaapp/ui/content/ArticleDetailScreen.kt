@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.drcmind.cleaapp.ui.components.MedicalDisclaimerFooter
 import com.drcmind.cleaapp.ui.home.HomeViewModel
 import org.koin.androidx.compose.koinViewModel
 
@@ -112,6 +113,9 @@ fun ArticleDetailScreen(
                         Text(
                             text = renderPlainMarkdown(article.bodyMarkdown.orEmpty()),
                             style = MaterialTheme.typography.bodyMedium
+                        )
+                        MedicalDisclaimerFooter(
+                            text = "Contenu éducatif à titre informatif. En cas de symptôme persistant ou de doute, consultez un professionnel de santé qualifié."
                         )
                     }
                 }

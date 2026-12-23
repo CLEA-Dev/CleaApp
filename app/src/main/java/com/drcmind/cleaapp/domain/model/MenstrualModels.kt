@@ -167,6 +167,19 @@ fun MenstrualDashboard.getPhaseName(): String {
     }
 }
 
+fun MenstrualDashboard.getPhaseDescription(): String = when (getPhaseName()) {
+    "Phase Menstruelle" ->
+        "Votre corps se renouvelle. Privilégiez le repos, la chaleur douce et une bonne hydratation."
+    "Phase Folliculaire" ->
+        "Votre énergie remonte progressivement. Un bon moment pour planifier et initier vos projets."
+    "Phase d'Ovulation" ->
+        "Votre énergie est généralement à son pic. Période de fertilité estimée élevée."
+    "Phase Lutéale" ->
+        "Ralentissez le rythme si besoin et écoutez vos ressentis avant les prochaines règles."
+    else ->
+        "Notez vos données quotidiennes pour affiner les estimations de votre cycle."
+}
+
 data class MenstrualStats(
     val completedCyclesCount: Int,
     val averageCycleLength: Int,

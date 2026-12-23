@@ -75,7 +75,14 @@ class ApiSyncRemote(
                     idempotencyKey = operation.id
                 )
                 remoteId = created.id
-                if (!payload.isComplete) {
+                // POST /api/cycles n'accepte que start_date et notes : si le
+                // cycle a été créé puis édité hors ligne, les dates/durées
+                // supplémentaires doivent partir via PUT (#32).
+                val hasEditionFields = payload.endDate != null ||
+                    payload.cycleLength != null ||
+                    payload.periodLength != null ||
+                    payload.status != null
+                if (!payload.isComplete && !hasEditionFields) {
                     return SyncPushResult.Success(remoteId)
                 }
             }

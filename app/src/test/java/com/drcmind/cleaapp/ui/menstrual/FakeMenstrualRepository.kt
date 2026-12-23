@@ -28,6 +28,27 @@ class FakeMenstrualRepository : MenstrualRepository {
         )
     )
     val requestedMonths = mutableListOf<String>()
+    val updatedCycleIds = mutableListOf<String>()
+    val deletedCycleIds = mutableListOf<String>()
+    val createdStartDates = mutableListOf<String>()
+
+    var cyclesHandler: () -> Result<List<MenstrualCycle>> = { Result.success(emptyList()) }
+    var cycleHandler: (String) -> Result<MenstrualCycle> =
+        { Result.failure(UnsupportedOperationException("Non utilisé")) }
+    var createCycleHandler: (String, String?) -> Result<MenstrualCycle> =
+        { _, _ -> Result.failure(UnsupportedOperationException("Non utilisé")) }
+    var updateCycleHandler: (
+        id: String,
+        startDate: String?,
+        endDate: String?,
+        cycleLength: Int?,
+        periodLength: Int?,
+        status: String?,
+        notes: String?
+    ) -> Result<MenstrualCycle> =
+        { _, _, _, _, _, _, _ -> Result.failure(UnsupportedOperationException("Non utilisé")) }
+    var deleteCycleHandler: (String) -> Result<Unit> =
+        { Result.failure(UnsupportedOperationException("Non utilisé")) }
 
     override suspend fun getCalendar(month: String): Result<List<CalendarDay>> {
         requestedMonths += month
@@ -39,14 +60,14 @@ class FakeMenstrualRepository : MenstrualRepository {
     override suspend fun getPredictions(): Result<Prediction> =
         Result.failure(UnsupportedOperationException("Non utilisé"))
 
-    override suspend fun getCycles(): Result<List<MenstrualCycle>> =
-        Result.failure(UnsupportedOperationException("Non utilisé"))
+    override suspend fun getCycles(): Result<List<MenstrualCycle>> = cyclesHandler()
 
-    override suspend fun createCycle(startDate: String, notes: String?): Result<MenstrualCycle> =
-        Result.failure(UnsupportedOperationException("Non utilisé"))
+    override suspend fun createCycle(startDate: String, notes: String?): Result<MenstrualCycle> {
+        createdStartDates += startDate
+        return createCycleHandler(startDate, notes)
+    }
 
-    override suspend fun getCycle(id: String): Result<MenstrualCycle> =
-        Result.failure(UnsupportedOperationException("Non utilisé"))
+    override suspend fun getCycle(id: String): Result<MenstrualCycle> = cycleHandler(id)
 
     override suspend fun updateCycle(
         id: String,
@@ -56,10 +77,15 @@ class FakeMenstrualRepository : MenstrualRepository {
         periodLength: Int?,
         status: String?,
         notes: String?
-    ): Result<MenstrualCycle> = Result.failure(UnsupportedOperationException("Non utilisé"))
+    ): Result<MenstrualCycle> {
+        updatedCycleIds += id
+        return updateCycleHandler(id, startDate, endDate, cycleLength, periodLength, status, notes)
+    }
 
-    override suspend fun deleteCycle(id: String): Result<Unit> =
-        Result.failure(UnsupportedOperationException("Non utilisé"))
+    override suspend fun deleteCycle(id: String): Result<Unit> {
+        deletedCycleIds += id
+        return deleteCycleHandler(id)
+    }
 
     override suspend fun completeCycle(
         id: String,
