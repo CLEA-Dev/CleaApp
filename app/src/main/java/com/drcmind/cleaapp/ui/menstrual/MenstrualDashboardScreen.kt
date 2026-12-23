@@ -79,7 +79,9 @@ fun MenstrualDashboardScreen(
     homeViewModel: HomeViewModel = koinViewModel(),
     onNavigateToGuides: () -> Unit = {},
     onNavigateToPlanning: () -> Unit = {},
-    onNavigateToAccount: () -> Unit = onNavigateToProfile
+    onNavigateToAccount: () -> Unit = onNavigateToProfile,
+    requestedCalendarMonth: String? = null,
+    onRequestedCalendarMonthConsumed: () -> Unit = {}
 ) {
     val state by viewModel.state.collectAsState()
     val homeState by homeViewModel.state.collectAsState()
@@ -87,7 +89,14 @@ fun MenstrualDashboardScreen(
     var showCompleteDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    
+
+    LaunchedEffect(requestedCalendarMonth) {
+        requestedCalendarMonth?.let {
+            viewModel.showCalendarMonth(it)
+            onRequestedCalendarMonthConsumed()
+        }
+    }
+
     val dashboard = state.dashboard
 
     Scaffold(
