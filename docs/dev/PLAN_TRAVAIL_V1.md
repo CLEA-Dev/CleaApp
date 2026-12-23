@@ -29,7 +29,7 @@
 | **B2** | Back-end local non utilisé | Décision : le back-end est géré par une autre personne (API déjà déployée). On n'installe pas Laravel en local. | Les tests mobile se font sans serveur local : `MockEngine` (unitaires) + `MockWebServer` (instrumentés). |
 | **B3** | Build validé, réseau sensible | 1er `assembleDebug` : **7 min 30 s** (dont téléchargements), rebuild incrémental **~70 s**, APK debug **23,2 Mo**. Un échec DNS transitoire a été observé puis résolu. | La boucle code → appareil reste rapide ; relancer le build en cas d'erreur réseau passagère |
 | **B4** | Aucune CI, très peu de tests | Pas de `.github/`, 2 tests unitaires | Pas de garde-fou automatique : les tests se font à la main sur l'appareil |
-| **B5** | Deux design systems concurrents | ~~`ui/theme/Color.kt` = orange/teal/lime ; maquettes Stitch = wine/sage/terracotta~~ → **tranché : palette Stitch**, mergée (#41). Reste à embarquer **Plus Jakarta Sans** (`Type.kt` → `FontFamily.Default`) | Police à faire avec #33 |
+| **B5** | Deux design systems concurrents | ~~`ui/theme/Color.kt` = orange/teal/lime ; maquettes Stitch = wine/sage/terracotta~~ → **tranché : palette officielle Teal / Sauge / Corail** (`PALETTE.md`, commit `f567f6b`). Reste à embarquer **Plus Jakarta Sans** (`Type.kt` → `FontFamily.Default`) | Police à faire avec #33 |
 | **B6** | ~~Pas d'écriture GitHub automatisée~~ → **levé** | `gh` **2.107.0** installé (`%LOCALAPPDATA%\gh-cli`) et authentifié avec le token Git existant (scopes `gist`, `repo`, `workflow`, droits `push`/`triage` sur le repo) | Je crée, merge et vérifie les PR moi-même ; tu gardes la validation visuelle |
 
 > **B1 est hors de notre périmètre** : l'app ne peut pas dépasser l'écran de connexion en production tant que le déploiement n'est pas corrigé (nginx + certificat), **mais** ce n'est pas un défaut du code mobile. On avance donc avec des tests locaux sans serveur (MockEngine / MockWebServer) et on réserve la validation bout-en-bout au moment où l'API sera joignable en HTTPS valide. Message à transmettre au dev back-end : `try_files $uri $uri/ /index.php?$query_string;` + certificat non auto-signé.
@@ -155,7 +155,7 @@ S0 ──► #2 ──► #4 ──► #15 ──► #13
 | **S0.3** Stratégie de test **sans back-end** | Pas de serveur local (hors périmètre). À la place : `ktor-client-mock` pour les tests unitaires réseau, `MockWebServer` pour un test instrumenté sur le Pixel, fixtures JSON inspirées des réponses réelles de l'API | ⏳ à poser avec #2 |
 | **S0.4** Jeux de données | Fixtures JSON (cycle actif, cycle terminé, compte neuf) + fake `TokenProvider` réutilisables dans les tests | ⏳ avec #2 |
 | **S0.5** CI minimale | `.github/workflows/android.yml` : `testDebugUnitTest` + `lint` sur PR ; gabarit de PR | ⏳ (préfigure #29) — l'API GitHub renvoie 403 sur la lecture des politiques Actions, à vérifier dans l'onglet Actions |
-| **S0.6** Design system | Palette **wine/sage/terracotta** des maquettes Stitch mergée (#41), thèmes clair + sombre complets. Reste : embarquer **Plus Jakarta Sans** (avec #33) | ✅ palette · ⏳ police |
+| **S0.6** Design system | Palette officielle **Teal / Sauge / Corail** (`PALETTE.md`, #51), thèmes clair + sombre complets. Reste : embarquer **Plus Jakarta Sans** (avec #33) | ✅ palette · ⏳ police |
 
 > Le changement `BASE_URL` + cleartext debug est une **PR d'infra** séparée, référencée dans #14. Il ne doit jamais exposer le HTTP en release.
 
@@ -327,7 +327,7 @@ Légende : `à faire` → `en cours` → `PR ouverte` → `mergée / issue ferm�
 | Sujet | Décision |
 |---|---|
 | Back-end | **Hors périmètre** : géré et déployé par une autre personne. Aucun fichier `clea-backend` modifié, aucun serveur local. Deux corrections à lui transmettre : réécriture nginx (`try_files … /index.php?$query_string`) et certificat TLS non auto-signé. |
-| Design system | **Palette Stitch wine/sage/terracotta** (mergée #41), thème clair + sombre. Police Plus Jakarta Sans à embarquer avec #33. |
+| Design system | **Palette officielle Teal / Sauge / Corail** (`#006765` / `#2A6A46` / `#B25D3D`, cf. `PALETTE.md`, #51), thème clair + sombre. Police Plus Jakarta Sans à embarquer avec #33. |
 | GitHub | **`gh` installé et authentifié** → je crée et merge les PR (squash), tu valides visuellement sur l'appareil. |
 | Firebase (#30) | Projet + `google-services.json` à fournir le moment venu. |
 | Contenus (#5, #8, #12) | Textes et validation médicale/légale à fournir par l'équipe produit. |

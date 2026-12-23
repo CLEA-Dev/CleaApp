@@ -285,6 +285,8 @@ class OfflineWriteTest {
     }
 
     private companion object {
-        const val TODAY = "2026-07-20"
+        // Postérieur à la date de clôture (2026-07-28) pour respecter les
+        // validations de dates ajoutées en #32.
+        const val TODAY = "2026-07-30"
     }
 }

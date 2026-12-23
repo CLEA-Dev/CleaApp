@@ -6,6 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.drcmind.cleaapp.domain.model.AuthResult
 import com.drcmind.cleaapp.domain.model.CalendarDay
 import com.drcmind.cleaapp.domain.model.CalendarMonth
+import com.drcmind.cleaapp.domain.model.CycleHistoryState
+import com.drcmind.cleaapp.domain.model.CycleInputResult
+import com.drcmind.cleaapp.domain.model.CycleInputValidator
 import com.drcmind.cleaapp.domain.model.MenstrualDashboard
 import com.drcmind.cleaapp.domain.model.Symptom
 import com.drcmind.cleaapp.domain.model.SyncUiInfo
@@ -37,7 +40,9 @@ data class MenstrualState(
     val isCalendarLoading: Boolean = false,
     val calendarError: String? = null,
     // --- Synchronisation hors ligne (#6) ---
-    val syncInfo: SyncUiInfo = SyncUiInfo()
+    val syncInfo: SyncUiInfo = SyncUiInfo(),
+    // --- Historique des cycles (#32) ---
+    val history: CycleHistoryState = CycleHistoryState()
 )
 
 class MenstrualViewModel(
@@ -107,6 +112,13 @@ class MenstrualViewModel(
 
     fun startNewCycle(startDate: String? = null, notes: String? = null) {
         val date = startDate ?: getCurrentDateString()
+        when (val result = CycleInputValidator.validateStartDate(date, getCurrentDateString())) {
+            is CycleInputResult.Invalid -> {
+                _state.update { it.copy(error = result.message, isLoading = false) }
+                return
+            }
+            is CycleInputResult.Valid -> Unit
+        }
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, error = null) }
             repository.createCycle(date, notes)
@@ -129,7 +141,18 @@ class MenstrualViewModel(
                     loadCalendar()
                 }
                 .onFailure { error ->
-                    _state.update { it.copy(error = error.message, isLoading = false) }
+                    _state.update { current ->
+                        if (current.history.isOpen) {
+                            current.copy(
+                                isLoading = false,
+                                history = current.history.copy(
+                                    actionError = error.message ?: "Impossible de clôturer ce cycle."
+                                )
+                            )
+                        } else {
+                            current.copy(error = error.message, isLoading = false)
+                        }
+                    }
                 }
         }
     }
@@ -236,6 +259,204 @@ class MenstrualViewModel(
     fun retrySync() {
         viewModelScope.launch {
             syncStatusProvider.retryFailed()
+        }
+    }
+
+    // --- Historique et édition des cycles antérieurs (#32) ---
+
+    fun openHistory() {
+        _state.update { it.copy(history = it.history.copy(isOpen = true)) }
+        refreshHistory()
+    }
+
+    fun closeHistory() {
+        _state.update {
+            it.copy(
+                history = CycleHistoryState(
+                    isOpen = false,
+                    cycles = it.history.cycles
+                )
+            )
+        }
+    }
+
+    fun refreshHistory() {
+        viewModelScope.launch {
+            _state.update {
+                it.copy(history = it.history.copy(isLoading = true, error = null))
+            }
+            repository.getCycles()
+                .onSuccess { cycles ->
+                    _state.update { current ->
+                        current.copy(
+                            history = current.history.copy(
+                                isLoading = false,
+                                cycles = cycles,
+                                error = null
+                            )
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _state.update { current ->
+                        current.copy(
+                            history = current.history.copy(
+                                isLoading = false,
+                                error = error.message ?: "Historique indisponible"
+                            )
+                        )
+                    }
+                }
+        }
+    }
+
+    fun selectCycle(id: String) {
+        viewModelScope.launch {
+            _state.update {
+                it.copy(
+                    history = it.history.copy(
+                        isDetailLoading = true,
+                        actionError = null,
+                        actionMessage = null
+                    )
+                )
+            }
+            repository.getCycle(id)
+                .onSuccess { cycle ->
+                    _state.update {
+                        it.copy(
+                            history = it.history.copy(
+                                isDetailLoading = false,
+                                selectedCycle = cycle
+                            )
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _state.update {
+                        it.copy(
+                            history = it.history.copy(
+                                isDetailLoading = false,
+                                actionError = error.message ?: "Détails du cycle indisponibles"
+                            )
+                        )
+                    }
+                }
+        }
+    }
+
+    fun closeCycleDetail() {
+        _state.update {
+            it.copy(
+                history = it.history.copy(
+                    selectedCycle = null,
+                    actionError = null,
+                    actionMessage = null
+                )
+            )
+        }
+    }
+
+    /** Met à jour un cycle (dates, durées, notes) : écrit Room + outbox via le repository. */
+    fun updateCycleDetails(
+        id: String,
+        startDate: String,
+        endDate: String?,
+        cycleLength: Int?,
+        periodLength: Int?,
+        notes: String?
+    ) {
+        val today = getCurrentDateString()
+        val validationError = when (val result = CycleInputValidator.validateStartDate(startDate, today)) {
+            is CycleInputResult.Invalid -> result.message
+            is CycleInputResult.Valid -> when {
+                endDate != null -> when (val end = CycleInputValidator.validateEndDate(endDate, result.value, today)) {
+                    is CycleInputResult.Invalid -> end.message
+                    is CycleInputResult.Valid -> null
+                }
+                cycleLength != null && CycleInputValidator.validateCycleLengthRange(cycleLength)
+                    is CycleInputResult.Invalid -> "La durée du cycle doit être comprise entre ${CycleInputValidator.MIN_CYCLE_LENGTH} et ${CycleInputValidator.MAX_CYCLE_LENGTH} jours."
+                periodLength != null && CycleInputValidator.validatePeriodLengthRange(periodLength)
+                    is CycleInputResult.Invalid -> "La durée des règles doit être comprise entre ${CycleInputValidator.MIN_PERIOD_LENGTH} et ${CycleInputValidator.MAX_PERIOD_LENGTH} jours."
+                else -> null
+            }
+        }
+        if (validationError != null) {
+            _state.update {
+                it.copy(history = it.history.copy(actionError = validationError, actionMessage = null))
+            }
+            return
+        }
+        viewModelScope.launch {
+            _state.update {
+                it.copy(history = it.history.copy(actionError = null, actionMessage = null))
+            }
+            repository.updateCycle(
+                id = id,
+                startDate = startDate,
+                endDate = endDate,
+                cycleLength = cycleLength,
+                periodLength = periodLength,
+                status = null,
+                notes = notes
+            ).onSuccess { updated ->
+                _state.update {
+                    it.copy(
+                        history = it.history.copy(
+                            selectedCycle = updated,
+                            actionMessage = "Cycle mis à jour."
+                        )
+                    )
+                }
+                refreshHistory()
+                refreshAll()
+                loadCalendar()
+            }.onFailure { error ->
+                _state.update {
+                    it.copy(
+                        history = it.history.copy(
+                            actionError = error.message ?: "Impossible de modifier ce cycle."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun deleteCycle(id: String) {
+        viewModelScope.launch {
+            _state.update {
+                it.copy(history = it.history.copy(actionError = null, actionMessage = null))
+            }
+            repository.deleteCycle(id)
+                .onSuccess {
+                    _state.update {
+                        it.copy(
+                            history = it.history.copy(
+                                selectedCycle = null,
+                                actionMessage = "Cycle supprimé."
+                            )
+                        )
+                    }
+                    refreshHistory()
+                    refreshAll()
+                    loadCalendar()
+                }
+                .onFailure { error ->
+                    _state.update {
+                        it.copy(
+                            history = it.history.copy(
+                                actionError = error.message ?: "Impossible de supprimer ce cycle."
+                            )
+                        )
+                    }
+                }
+        }
+    }
+
+    fun clearHistoryFeedback() {
+        _state.update {
+            it.copy(history = it.history.copy(actionError = null, actionMessage = null))
         }
     }
 

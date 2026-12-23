@@ -78,13 +78,9 @@ fun MenstrualCalendar(
     today: String = CalendarMonth.today()
 ) {
     val daysByDate = remember(days) { days.associateBy { it.date } }
-    val displayCalendar = remember(month) { CalendarMonth.toCalendar(month) }
     val monthLabel = remember(month) { CalendarMonth.label(month) }
     val currentMonth = remember { CalendarMonth.current() }
-
-    val daysInMonth = displayCalendar.getActualMaximum(Calendar.DAY_OF_MONTH)
-    // Calendar.DAY_OF_WEEK : dimanche = 1. La semaine commence le lundi.
-    val firstDayOffset = (displayCalendar.get(Calendar.DAY_OF_WEEK) + 5) % 7
+    val weeks = remember(month) { buildMonthWeeks(month) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -146,32 +142,24 @@ fun MenstrualCalendar(
 
         Spacer(modifier = Modifier.height(4.dp))
 
-        var dayCounter = 1
-        var week = 0
-        while (dayCounter <= daysInMonth && week < 6) {
+        weeks.forEach { weekCells ->
             Row(modifier = Modifier.fillMaxWidth()) {
-                for (dayOfWeek in 0..6) {
-                    if ((week == 0 && dayOfWeek < firstDayOffset) || dayCounter > daysInMonth) {
+                weekCells.forEach { cell ->
+                    if (cell == null) {
                         Spacer(modifier = Modifier.weight(1f))
                     } else {
-                        displayCalendar.set(Calendar.DAY_OF_MONTH, dayCounter)
-                        val date = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-                            .format(displayCalendar.time)
-                        val state = daysByDate[date]
                         DayItem(
-                            day = dayCounter,
-                            date = date,
-                            state = state,
-                            isToday = date == today,
-                            isSelected = date == selectedDate,
-                            onClick = { onDaySelected(date) },
+                            day = cell.dayOfMonth,
+                            date = cell.date,
+                            state = daysByDate[cell.date],
+                            isToday = cell.date == today,
+                            isSelected = cell.date == selectedDate,
+                            onClick = { onDaySelected(cell.date) },
                             modifier = Modifier.weight(1f)
                         )
-                        dayCounter++
                     }
                 }
             }
-            week++
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -455,6 +443,27 @@ private fun formatLongDate(date: String): String {
         SimpleDateFormat("EEEE d MMMM yyyy", locale).format(parsed)
     }.getOrDefault(date)
     return value.replaceFirstChar { it.titlecase(locale) }
+}
+
+private data class CalendarCell(val dayOfMonth: Int, val date: String)
+
+private fun buildMonthWeeks(month: String): List<List<CalendarCell?>> {
+    val calendar = CalendarMonth.toCalendar(month)
+    val daysInMonth = calendar.getActualMaximum(Calendar.DAY_OF_MONTH)
+    // Calendar.DAY_OF_WEEK : dimanche = 1. La semaine commence le lundi.
+    val firstDayOffset = (calendar.get(Calendar.DAY_OF_WEEK) + 5) % 7
+    val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+
+    val cells = mutableListOf<CalendarCell?>()
+    repeat(firstDayOffset) { cells.add(null) }
+    for (day in 1..daysInMonth) {
+        calendar.set(Calendar.DAY_OF_MONTH, day)
+        cells.add(CalendarCell(dayOfMonth = day, date = formatter.format(calendar.time)))
+    }
+    while (cells.size % 7 != 0) {
+        cells.add(null)
+    }
+    return cells.chunked(7)
 }
 
 private val WEEKDAYS_FR = listOf(

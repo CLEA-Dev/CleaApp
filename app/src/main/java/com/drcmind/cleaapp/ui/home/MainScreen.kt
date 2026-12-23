@@ -5,15 +5,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.drcmind.cleaapp.ui.components.SessionFreshnessBanner
 import com.drcmind.cleaapp.ui.content.ArticleDetailScreen
 import com.drcmind.cleaapp.ui.content.ContentLibraryScreen
@@ -23,20 +31,25 @@ import org.koin.compose.koinInject
 
 /**
  * Navigation V1 uniquement. Les onglets V2+ (Leadership, Tempo, Marché) ont
- * été retirés : aucune action presented comme fonctionnelle sans écran réel.
+ * été retirés : aucune action présentée comme fonctionnelle sans écran réel.
+ * Le compte est accessible depuis l'avatar de la barre supérieure.
  */
-enum class MainDestination(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    Accueil("Accueil", Icons.Default.Home),
-    Guides("Guides", Icons.AutoMirrored.Filled.MenuBook),
-    Planning("Planning", Icons.Default.CalendarMonth)
+enum class MainDestination(
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector
+) {
+    Accueil("Accueil", Icons.Filled.Home, Icons.Outlined.Home),
+    Guides("Guides", Icons.AutoMirrored.Filled.MenuBook, Icons.AutoMirrored.Outlined.MenuBook),
+    Planning("Planning", Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth)
 }
 
 @Composable
 fun MainScreen(
     onNavigateToProfile: () -> Unit
 ) {
-    var currentDestination by remember { mutableStateOf(MainDestination.Accueil) }
-    var selectedArticleSlug by remember { mutableStateOf<String?>(null) }
+    var currentDestination by rememberSaveable { mutableStateOf(MainDestination.Accueil) }
+    var selectedArticleSlug by rememberSaveable { mutableStateOf<String?>(null) }
     val startupStatus: StartupSessionStatus = koinInject()
     val sessionStatus by startupStatus.status.collectAsState()
 
@@ -50,20 +63,26 @@ fun MainScreen(
     NavigationSuiteScaffold(
         navigationSuiteItems = {
             MainDestination.entries.forEach { destination ->
+                val isSelected = currentDestination == destination && selectedArticleSlug == null
                 item(
-                    selected = currentDestination == destination,
-                    onClick = { currentDestination = destination },
-                    icon = { Icon(destination.icon, contentDescription = destination.label) },
+                    selected = isSelected,
+                    onClick = {
+                        selectedArticleSlug = null
+                        currentDestination = destination
+                    },
+                    icon = {
+                        Icon(
+                            imageVector = if (isSelected) {
+                                destination.selectedIcon
+                            } else {
+                                destination.unselectedIcon
+                            },
+                            contentDescription = destination.label
+                        )
+                    },
                     label = { Text(destination.label) }
                 )
             }
-            // Le compte ouvre l'écran de profil existant (déconnexion réelle).
-            item(
-                selected = false,
-                onClick = onNavigateToProfile,
-                icon = { Icon(Icons.Default.Person, contentDescription = "Compte") },
-                label = { Text("Compte") }
-            )
         }
     ) {
         Column(modifier = Modifier.fillMaxSize()) {

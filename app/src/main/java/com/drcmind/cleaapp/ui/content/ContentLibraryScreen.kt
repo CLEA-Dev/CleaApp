@@ -24,7 +24,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import com.drcmind.cleaapp.ui.components.MedicalDisclaimerFooter
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -99,13 +101,26 @@ fun ContentLibraryScreen(
                     style = MaterialTheme.typography.bodyMedium
                 )
 
-                else -> LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                else -> PullToRefreshBox(
+                    isRefreshing = state.isLibraryLoading,
+                    onRefresh = { viewModel.loadArticles(category) },
+                    modifier = Modifier.fillMaxSize()
                 ) {
-                    items(state.articles, key = { it.slug }) { article ->
-                        ArticleCard(article = article, onClick = { onArticleClick(article.slug) })
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(state.articles, key = { it.slug }) { article ->
+                            ArticleCard(article = article, onClick = { onArticleClick(article.slug) })
+                        }
+                        if (category == "planning-familial") {
+                            item {
+                                MedicalDisclaimerFooter(
+                                    text = "Les ressources de planification familiale CLEA sont purement éducatives et ne remplacent pas un avis médical ou gynécologique individualisé."
+                                )
+                            }
+                        }
                     }
                 }
             }
