@@ -1,4 +1,4 @@
-package com.drcmind.cleaapp.ui.home
+﻿package com.drcmind.cleaapp.ui.home
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
@@ -33,7 +33,9 @@ enum class MainDestination(val label: String, val icon: androidx.compose.ui.grap
 
 @Composable
 fun MainScreen(
-    onNavigateToProfile: () -> Unit
+    onNavigateToProfile: () -> Unit,
+    pendingCalendarMonth: String? = null,
+    onCalendarMonthConsumed: () -> Unit = {}
 ) {
     var currentDestination by remember { mutableStateOf(MainDestination.Accueil) }
     var selectedArticleSlug by remember { mutableStateOf<String?>(null) }
@@ -83,7 +85,9 @@ fun MainScreen(
                             onNavigateToProfile = onNavigateToProfile,
                             onNavigateToGuides = { currentDestination = MainDestination.Guides },
                             onNavigateToPlanning = { currentDestination = MainDestination.Planning },
-                            onNavigateToAccount = onNavigateToProfile
+                            onNavigateToAccount = onNavigateToProfile,
+                            requestedCalendarMonth = pendingCalendarMonth,
+                            onRequestedCalendarMonthConsumed = onCalendarMonthConsumed
                         )
 
                         MainDestination.Guides -> ContentLibraryScreen(
