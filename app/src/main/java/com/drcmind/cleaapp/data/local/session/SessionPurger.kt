@@ -28,6 +28,12 @@ class SessionPurger(
         runCatching { authDataStore.clearSession() }
             .onFailure { Log.w(TAG, "Échec de la purge des préférences de session", it) }
 
+        // Une session (ou un 401) ne peut exister que pour un compte déjà passé
+        // par l'onboarding. Le marquer ici évite qu'un redémarrage après logout
+        // rejoue les écrans de présentation au lieu d'afficher le Login.
+        runCatching { authDataStore.setOnboardingCompleted() }
+            .onFailure { Log.w(TAG, "Échec de la persistance de l'onboarding", it) }
+
         runCatching { cookiesStorage.clear() }
             .onFailure { Log.w(TAG, "Échec de la purge des cookies", it) }
 

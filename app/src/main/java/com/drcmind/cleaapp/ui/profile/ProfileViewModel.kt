@@ -84,7 +84,9 @@ class ProfileViewModel(
     fun confirmLogout() {
         viewModelScope.launch {
             _uiState.update { it.copy(showLogoutConfirmation = false, isUpdating = true) }
-            repository.logout()
+            // La purge locale est garantie par le repository ; même une erreur
+            // inattendue ne doit pas bloquer l'utilisateur sur l'écran Profil.
+            runCatching { repository.logout() }
             _uiState.update { it.copy(isUpdating = false, isLoggedOut = true) }
         }
     }

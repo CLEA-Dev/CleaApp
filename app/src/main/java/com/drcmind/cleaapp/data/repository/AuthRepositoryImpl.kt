@@ -4,6 +4,7 @@ import com.drcmind.cleaapp.data.local.datastore.AuthDataStore
 import com.drcmind.cleaapp.data.local.session.SessionPurger
 import com.drcmind.cleaapp.data.remote.ApiErrorMapper
 import com.drcmind.cleaapp.data.remote.api.AuthApi
+import com.drcmind.cleaapp.data.remote.auth.AuthSessionManager
 import com.drcmind.cleaapp.data.remote.dto.*
 import com.drcmind.cleaapp.data.remote.toApiException
 import com.drcmind.cleaapp.domain.model.AuthResult
@@ -14,11 +15,13 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.withTimeout
 
 class AuthRepositoryImpl(
     private val api: AuthApi,
     private val dataStore: AuthDataStore,
-    private val sessionPurger: SessionPurger
+    private val sessionPurger: SessionPurger,
+    private val sessionManager: AuthSessionManager
 ) : AuthRepository {
 
     override suspend fun login(email: String, password: String): AuthResult<Unit> {
@@ -91,8 +94,15 @@ class AuthRepositoryImpl(
      * sont purgés dans tous les cas (#15).
      */
     override suspend fun logout(): AuthResult<Unit> {
-        runCatching { api.logout() }
+        // Invalidation serveur "best effort" avec un plafond court : sur un
+        // réseau dégradé, l'utilisateur ne doit pas rester bloqué sur le profil
+        // avant que la purge locale et le retour au Login soient effectués.
+        runCatching { withTimeout(LOGOUT_TIMEOUT_MS) { api.logout() } }
         sessionPurger.purge()
+        // La navigation vers le Login est pilotée par la couche session, pas
+        // par un LaunchedEffect de ProfileScreen qui peut être manqué si son
+        // ViewModel est recréé pendant la purge.
+        sessionManager.notifySessionEnded()
         return AuthResult.Success(Unit)
     }
 
@@ -151,5 +161,9 @@ class AuthRepositoryImpl(
         val body = runCatching { response.bodyAsText() }.getOrDefault("")
         val error = ApiErrorMapper.fromResponse(response.status, body)
         return AuthResult.Error(error.message, error.fieldErrors)
+    }
+
+    private companion object {
+        const val LOGOUT_TIMEOUT_MS = 3_000L
     }
 }
