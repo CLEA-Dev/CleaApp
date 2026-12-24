@@ -77,9 +77,26 @@ class ProfileViewModelTest {
         assertTrue(viewModel.uiState.value.isLoggedOut)
         assertFalse(viewModel.uiState.value.showLogoutConfirmation)
     }
+
+    @Test
+    fun `une erreur de deconnexion ne bloque pas le retour a la connexion`() = runTest(dispatcher) {
+        val repository = FakeAuthRepository(throwOnLogout = true)
+        val viewModel = ProfileViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.requestLogout()
+        viewModel.confirmLogout()
+        advanceUntilIdle()
+
+        assertTrue(repository.logoutCalled)
+        assertTrue(viewModel.uiState.value.isLoggedOut)
+        assertFalse(viewModel.uiState.value.isUpdating)
+    }
 }
 
-private class FakeAuthRepository : AuthRepository {
+private class FakeAuthRepository(
+    private val throwOnLogout: Boolean = false
+) : AuthRepository {
     var logoutCalled = false
         private set
 
@@ -95,6 +112,7 @@ private class FakeAuthRepository : AuthRepository {
 
     override suspend fun logout(): AuthResult<Unit> {
         logoutCalled = true
+        if (throwOnLogout) throw IllegalStateException("Réseau indisponible")
         return AuthResult.Success(Unit)
     }
 

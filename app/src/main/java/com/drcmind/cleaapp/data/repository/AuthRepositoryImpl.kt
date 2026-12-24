@@ -14,6 +14,7 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.withTimeout
 
 class AuthRepositoryImpl(
     private val api: AuthApi,
@@ -91,7 +92,10 @@ class AuthRepositoryImpl(
      * sont purgés dans tous les cas (#15).
      */
     override suspend fun logout(): AuthResult<Unit> {
-        runCatching { api.logout() }
+        // Invalidation serveur "best effort" avec un plafond court : sur un
+        // réseau dégradé, l'utilisateur ne doit pas rester bloqué sur le profil
+        // avant que la purge locale et le retour au Login soient effectués.
+        runCatching { withTimeout(LOGOUT_TIMEOUT_MS) { api.logout() } }
         sessionPurger.purge()
         return AuthResult.Success(Unit)
     }
@@ -151,5 +155,9 @@ class AuthRepositoryImpl(
         val body = runCatching { response.bodyAsText() }.getOrDefault("")
         val error = ApiErrorMapper.fromResponse(response.status, body)
         return AuthResult.Error(error.message, error.fieldErrors)
+    }
+
+    private companion object {
+        const val LOGOUT_TIMEOUT_MS = 3_000L
     }
 }

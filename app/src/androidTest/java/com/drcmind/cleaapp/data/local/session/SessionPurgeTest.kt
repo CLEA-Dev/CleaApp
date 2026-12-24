@@ -135,6 +135,9 @@ class SessionPurgeTest {
         assertNull(authDataStore.authToken.first())
         assertNull(authDataStore.userName.first())
         assertNull(dao.getPrediction())
+        // Même si le drapeau n'était pas positionné, un redémarrage après
+        // déconnexion ne doit pas réafficher l'onboarding.
+        assertTrue(authDataStore.isOnboardingCompleted.first())
 
         client.close()
     }
