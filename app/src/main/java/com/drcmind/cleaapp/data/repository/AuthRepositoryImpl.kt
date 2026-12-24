@@ -4,6 +4,7 @@ import com.drcmind.cleaapp.data.local.datastore.AuthDataStore
 import com.drcmind.cleaapp.data.local.session.SessionPurger
 import com.drcmind.cleaapp.data.remote.ApiErrorMapper
 import com.drcmind.cleaapp.data.remote.api.AuthApi
+import com.drcmind.cleaapp.data.remote.auth.AuthSessionManager
 import com.drcmind.cleaapp.data.remote.dto.*
 import com.drcmind.cleaapp.data.remote.toApiException
 import com.drcmind.cleaapp.domain.model.AuthResult
@@ -19,7 +20,8 @@ import kotlinx.coroutines.withTimeout
 class AuthRepositoryImpl(
     private val api: AuthApi,
     private val dataStore: AuthDataStore,
-    private val sessionPurger: SessionPurger
+    private val sessionPurger: SessionPurger,
+    private val sessionManager: AuthSessionManager
 ) : AuthRepository {
 
     override suspend fun login(email: String, password: String): AuthResult<Unit> {
@@ -97,6 +99,10 @@ class AuthRepositoryImpl(
         // avant que la purge locale et le retour au Login soient effectués.
         runCatching { withTimeout(LOGOUT_TIMEOUT_MS) { api.logout() } }
         sessionPurger.purge()
+        // La navigation vers le Login est pilotée par la couche session, pas
+        // par un LaunchedEffect de ProfileScreen qui peut être manqué si son
+        // ViewModel est recréé pendant la purge.
+        sessionManager.notifySessionEnded()
         return AuthResult.Success(Unit)
     }
 

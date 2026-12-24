@@ -78,7 +78,7 @@ val appModule = module {
     single<SyncStatusProvider> { LocalSyncStatusProvider(get(), get(), get()) }
 
     // Repositories
-    single<AuthRepository> { AuthRepositoryImpl(get(), get(), get()) }
+    single<AuthRepository> { AuthRepositoryImpl(get(), get(), get(), get()) }
     single<MenstrualRepository> { MenstrualRepositoryImpl(get(), get(), get()) }
     single<HomeRepository> { HomeRepositoryImpl(get(), get()) }
 
