@@ -1,0 +1,19 @@
+{
+  "success": true,
+  "data": [
+    {
+      "id": "01art001",
+      "title": "Comprendre son cycle",
+      "slug": "comprendre-son-cycle",
+      "excerpt": "Les bases du cycle.",
+      "cover_image_url": "https://clea.test/covers/cycle.jpg",
+      "reading_time_minutes": 4,
+      "category": {
+        "id": "01cat001",
+        "name": "Cycle menstruel",
+        "slug": "cycle-menstruel"
+      },
+      "body_markdown": "# Cycle\n\nContenu."
+    }
+  ]
+}

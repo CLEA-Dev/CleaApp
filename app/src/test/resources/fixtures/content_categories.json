@@ -1,0 +1,13 @@
+{
+  "success": true,
+  "data": [
+    {
+      "id": "01cat001",
+      "name": "Cycle menstruel",
+      "slug": "cycle-menstruel",
+      "description": "Comprendre son cycle",
+      "icon": "cycle",
+      "published_articles_count": 2
+    }
+  ]
+}
