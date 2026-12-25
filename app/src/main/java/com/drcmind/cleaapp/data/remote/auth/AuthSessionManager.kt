@@ -31,9 +31,15 @@ class AuthSessionManager(
     val unauthorized: SharedFlow<Unit> = _unauthorized.asSharedFlow()
 
     suspend fun onUnauthorized() {
-        // Plusieurs appels peuvent échouer en parallèle : on n'émet qu'une fois.
-        if (authDataStore.authToken.firstOrNull().isNullOrBlank()) return
-        sessionPurger.purge()
+        val hadSession = !authDataStore.authToken.firstOrNull().isNullOrBlank()
+        if (hadSession) {
+            // Plusieurs appels peuvent échouer en parallèle : on ne purge qu'une fois.
+            sessionPurger.purge()
+        }
+        // Toujours prévenir l'UI. Si le logout a déjà purgé la session mais que
+        // l'événement de navigation a été manqué (recréation, ancienne pile),
+        // les 401 suivants doivent encore ramener au Login au lieu de laisser
+        // l'utilisateur sur un écran authentifié avec des erreurs "session expirée".
         notifySessionEnded()
     }
 

@@ -64,6 +64,19 @@ class LogoutSessionNavigationTest {
         assertTrue(harness.dataStore.isOnboardingCompleted.first())
     }
 
+    @Test
+    fun `un 401 apres purge locale ramene quand meme au Login`() = runTest(UnconfinedTestDispatcher()) {
+        val harness = Harness(logoutOutcome = LogoutOutcome.SUCCESS)
+        // Simule un logout déjà effectué localement (jeton absent) mais une
+        // navigation manquée : les 401 suivants doivent encore ramener au Login.
+        harness.dataStore.clearSession()
+        val sessionEnded = async { harness.sessionManager.unauthorized.first() }
+
+        harness.sessionManager.onUnauthorized()
+
+        sessionEnded.await()
+    }
+
     private enum class LogoutOutcome { SUCCESS, UNAUTHORIZED, NETWORK_ERROR }
 
     private class Harness(logoutOutcome: LogoutOutcome) {
