@@ -1,4 +1,4 @@
-package com.drcmind.cleaapp.ui.navigation
+﻿package com.drcmind.cleaapp.ui.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,7 +20,7 @@ fun AppNavigation() {
     val backStack = remember { mutableStateListOf<AppDestination>(AppDestination.Splash) }
     val sessionManager: AuthSessionManager = koinInject()
 
-    // 401 sur un appel authentifié : retour à la connexion, sans boucle.
+    // 401 sur un appel authentifiÃ© : retour Ã  la connexion, sans boucle.
     LaunchedEffect(sessionManager) {
         sessionManager.unauthorized.collect {
             backStack.clear()
@@ -62,7 +62,7 @@ fun AppNavigation() {
             is AppDestination.SignIn -> NavEntry(destination) {
                 SignInScreen(
                     onBackToLogin = {
-                        backStack.removeLast()
+                        if (backStack.isNotEmpty()) backStack.removeAt(backStack.lastIndex)
                     }
                 )
             }
@@ -80,7 +80,7 @@ fun AppNavigation() {
                         backStack.add(AppDestination.Login)
                     },
                     onBack = {
-                        backStack.removeLast()
+                        if (backStack.isNotEmpty()) backStack.removeAt(backStack.lastIndex)
                     }
                 )
             }

@@ -333,9 +333,12 @@ fun CalendarDayDetail(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         } else {
+            val locale = java.util.Locale.forLanguageTag(
+                androidx.compose.ui.text.intl.Locale.current.toLanguageTag()
+            )
             details.forEach { detail ->
                 Text(
-                    text = "• ${detail.replaceFirstChar { it.titlecase(Locale.getDefault()) }}",
+                    text = "• ${detail.replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )

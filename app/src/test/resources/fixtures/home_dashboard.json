@@ -1,0 +1,17 @@
+{
+  "success": true,
+  "data": {
+    "date": "2026-09-20",
+    "clea_message": {"id": "m1", "title": "Douceur", "body": "Les jours de règles..."},
+    "next_period": {
+      "predicted_period_start": "2026-10-02",
+      "predicted_ovulation": "2026-09-18",
+      "days_until": 12,
+      "confidence": 83.5
+    },
+    "today_tasks": {"items": [{"id": "t1", "title": "Prendre ma vitamine"}], "total": 7, "done": 2},
+    "recommended_article": {"id": "a1", "title": "Comprendre mon cycle", "slug": "comprendre-mon-cycle"},
+    "unread_notifications_count": 2
+  },
+  "unread_notifications_count": 2
+}
