@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import com.drcmind.cleaapp.data.model.FlowLevel
 import com.drcmind.cleaapp.data.model.Mood
 import com.drcmind.cleaapp.domain.model.Symptom
+import com.drcmind.cleaapp.ui.components.CleaStatusBadge
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -98,6 +100,12 @@ fun AddLogBottomSheet(
                     if (selectedSymptomIds.contains(id)) selectedSymptomIds.remove(id)
                     else selectedSymptomIds.add(id)
                 }
+            )
+
+            CleaStatusBadge(
+                text = "Enregistrement local sécurisé",
+                icon = Icons.Outlined.Lock,
+                modifier = Modifier.padding(bottom = 4.dp)
             )
 
             Button(

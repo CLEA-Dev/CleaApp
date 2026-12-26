@@ -22,60 +22,98 @@ class SignInViewModel(
     val state: StateFlow<SignInState> = _state.asStateFlow()
 
     fun onNameChange(name: String) {
-        _state.update { it.copy(name = name, fieldErrors = it.fieldErrors - "name") }
+        _state.update { it.copy(name = name, globalError = null, fieldErrors = it.fieldErrors - "name") }
     }
 
     fun onEmailChange(email: String) {
-        _state.update { it.copy(email = email, fieldErrors = it.fieldErrors - "email") }
+        _state.update { it.copy(email = email, globalError = null, fieldErrors = it.fieldErrors - "email") }
     }
 
     fun onPasswordChange(password: String) {
-        _state.update { it.copy(password = password, fieldErrors = it.fieldErrors - "password") }
+        _state.update { it.copy(password = password, globalError = null, fieldErrors = it.fieldErrors - "password") }
     }
 
     fun onPasswordConfirmationChange(passwordConfirmation: String) {
-        _state.update { it.copy(passwordConfirmation = passwordConfirmation, fieldErrors = it.fieldErrors - "password_confirmation") }
+        _state.update {
+            it.copy(
+                passwordConfirmation = passwordConfirmation,
+                globalError = null,
+                fieldErrors = it.fieldErrors - "password_confirmation"
+            )
+        }
     }
 
     fun register() {
         val currentState = _state.value
-        if (currentState.name.isBlank() || currentState.email.isBlank() || 
-            currentState.password.isBlank() || currentState.passwordConfirmation.isBlank()) {
-            _state.update { it.copy(globalError = "Veuillez remplir tous les champs") }
-            return
-        }
-        
-        if (!EMAIL_REGEX.matches(currentState.email)) {
-            _state.update { it.copy(fieldErrors = it.fieldErrors + ("email" to listOf("Adresse email invalide"))) }
+        val name = currentState.name.trim()
+        val email = currentState.email.trim()
+        val password = currentState.password
+        val passwordConfirmation = currentState.passwordConfirmation
+
+        if (name.isBlank() || email.isBlank() || password.isBlank() || passwordConfirmation.isBlank()) {
+            _state.update {
+                it.copy(name = name, email = email, globalError = "Veuillez remplir tous les champs")
+            }
             return
         }
 
-        if (currentState.password != currentState.passwordConfirmation) {
-            _state.update { it.copy(globalError = "Les mots de passe ne correspondent pas") }
+        if (!EMAIL_REGEX.matches(email)) {
+            _state.update {
+                it.copy(
+                    name = name,
+                    email = email,
+                    fieldErrors = it.fieldErrors + ("email" to listOf("Adresse email invalide"))
+                )
+            }
+            return
+        }
+
+        if (password.length < 8) {
+            _state.update {
+                it.copy(
+                    name = name,
+                    email = email,
+                    fieldErrors = it.fieldErrors + ("password" to listOf("Le mot de passe doit contenir au moins 8 caractères"))
+                )
+            }
+            return
+        }
+
+        if (password != passwordConfirmation) {
+            _state.update {
+                it.copy(
+                    name = name,
+                    email = email,
+                    globalError = "Les mots de passe ne correspondent pas"
+                )
+            }
             return
         }
 
         viewModelScope.launch {
-            _state.update { it.copy(isLoading = true, globalError = null, fieldErrors = emptyMap()) }
-            
-            val result = repository.register(
-                currentState.name, 
-                currentState.email, 
-                currentState.password, 
-                currentState.passwordConfirmation
-            )
-            
+            _state.update {
+                it.copy(
+                    name = name,
+                    email = email,
+                    isLoading = true,
+                    globalError = null,
+                    fieldErrors = emptyMap()
+                )
+            }
+
+            val result = repository.register(name, email, password, passwordConfirmation)
+
             when (result) {
                 is AuthResult.Success -> {
                     _state.update { it.copy(isLoading = false, isSuccess = true) }
                 }
                 is AuthResult.Error -> {
-                    _state.update { 
+                    _state.update {
                         it.copy(
-                            isLoading = false, 
+                            isLoading = false,
                             globalError = if (result.fieldErrors.isEmpty()) result.message else null,
                             fieldErrors = result.fieldErrors
-                        ) 
+                        )
                     }
                 }
                 else -> {}
