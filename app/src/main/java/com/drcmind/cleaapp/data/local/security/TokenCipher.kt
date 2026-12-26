@@ -24,7 +24,11 @@ class TokenCipher(private val keyAlias: String = DEFAULT_KEY_ALIAS) {
         private const val GCM_TAG_LENGTH_BITS = 128
     }
 
-    private val keyStore: KeyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+    // Initialisation paresseuse : la construction de l'AuthDataStore ne doit
+    // pas exiger AndroidKeyStore (tests JVM, démarrage de l'application).
+    private val keyStore: KeyStore by lazy {
+        KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+    }
 
     fun encrypt(plainText: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
