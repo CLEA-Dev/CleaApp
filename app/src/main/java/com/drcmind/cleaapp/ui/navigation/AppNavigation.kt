@@ -62,7 +62,7 @@ fun AppNavigation() {
             is AppDestination.SignIn -> NavEntry(destination) {
                 SignInScreen(
                     onBackToLogin = {
-                        backStack.removeLast()
+                        if (backStack.isNotEmpty()) backStack.removeAt(backStack.lastIndex)
                     }
                 )
             }
@@ -80,7 +80,7 @@ fun AppNavigation() {
                         backStack.add(AppDestination.Login)
                     },
                     onBack = {
-                        backStack.removeLast()
+                        if (backStack.isNotEmpty()) backStack.removeAt(backStack.lastIndex)
                     }
                 )
             }
