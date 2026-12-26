@@ -76,11 +76,28 @@ fun SyncStatusBanner(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(
-                imageVector = if (info.failedCount > 0) Icons.Default.SyncProblem else Icons.Default.CloudOff,
-                contentDescription = null,
-                modifier = Modifier.size(24.dp)
-            )
+            val badgeCount = if (info.failedCount > 0) info.failedCount else info.pendingCount
+            val isFailed = info.failedCount > 0
+            CleaCountBadge(
+                count = badgeCount,
+                description = if (isFailed) "Échec de synchronisation" else "Synchronisation en attente",
+                badgeContainerColor = if (isFailed) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.tertiary
+                },
+                badgeContentColor = if (isFailed) {
+                    MaterialTheme.colorScheme.onError
+                } else {
+                    MaterialTheme.colorScheme.onTertiary
+                }
+            ) {
+                Icon(
+                    imageVector = if (isFailed) Icons.Default.SyncProblem else Icons.Default.CloudOff,
+                    contentDescription = null,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,

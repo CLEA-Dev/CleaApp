@@ -16,6 +16,7 @@ import com.drcmind.cleaapp.data.local.room.entity.PredictionEntity
 import com.drcmind.cleaapp.data.local.room.entity.SymptomEntity
 import com.drcmind.cleaapp.data.local.session.SessionCookieStorage
 import com.drcmind.cleaapp.data.remote.api.AuthApi
+import com.drcmind.cleaapp.data.remote.auth.AuthSessionManager
 import com.drcmind.cleaapp.data.repository.AuthRepositoryImpl
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.android.Android
@@ -126,7 +127,8 @@ class SessionPurgeTest {
         val repository = AuthRepositoryImpl(
             api = AuthApi(client, baseUrl = baseUrl),
             dataStore = authDataStore,
-            sessionPurger = purger
+            sessionPurger = purger,
+            sessionManager = AuthSessionManager(authDataStore, purger)
         )
 
         repository.logout()
@@ -135,6 +137,9 @@ class SessionPurgeTest {
         assertNull(authDataStore.authToken.first())
         assertNull(authDataStore.userName.first())
         assertNull(dao.getPrediction())
+        // Même si le drapeau n'était pas positionné, un redémarrage après
+        // déconnexion ne doit pas réafficher l'onboarding.
+        assertTrue(authDataStore.isOnboardingCompleted.first())
 
         client.close()
     }

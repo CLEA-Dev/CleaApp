@@ -50,7 +50,7 @@ private fun LogoIcon(size: androidx.compose.ui.unit.Dp, iconSize: androidx.compo
     ) {
         Icon(
             imageVector = Icons.Filled.Eco,
-            contentDescription = "Clea Logo",
+            contentDescription = null,
             tint = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier.size(iconSize)
         )

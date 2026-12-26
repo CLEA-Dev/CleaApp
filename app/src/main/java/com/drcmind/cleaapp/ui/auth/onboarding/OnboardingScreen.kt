@@ -1,9 +1,10 @@
 ﻿package com.drcmind.cleaapp.ui.auth.onboarding
 
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -16,12 +17,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.drcmind.cleaapp.data.local.datastore.AuthDataStore
+import com.drcmind.cleaapp.ui.components.CleaStatusBadge
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -129,6 +129,7 @@ fun OnboardingScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PagerScreen(onboardingPage: OnboardingPage) {
     Box(
@@ -156,13 +157,11 @@ fun PagerScreen(onboardingPage: OnboardingPage) {
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
             ) {
-                Image(
-                    painter = painterResource(id = onboardingPage.imageRes),
+                Icon(
+                    imageVector = onboardingPage.image,
                     contentDescription = onboardingPage.imageContentDescription,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(20.dp),
-                    contentScale = ContentScale.Fit
+                    modifier = Modifier.size(120.dp),
+                    tint = MaterialTheme.colorScheme.primary
                 )
             }
 
@@ -183,6 +182,21 @@ fun PagerScreen(onboardingPage: OnboardingPage) {
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            if (onboardingPage.badges.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(24.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    onboardingPage.badges.forEach { badge ->
+                        CleaStatusBadge(
+                            text = badge.text,
+                            icon = badge.icon
+                        )
+                    }
+                }
+            }
         }
     }
 }

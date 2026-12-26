@@ -8,6 +8,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -16,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.drcmind.cleaapp.ui.components.CleaStatusBadge
 import kotlin.math.roundToInt
 
 @Composable
@@ -52,7 +55,13 @@ fun CycleStatusCard(
                 }
             }
             Spacer(modifier = Modifier.height(24.dp))
-            Text(text = phaseName, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Medium)
+            CleaStatusBadge(
+                text = phaseName,
+                icon = Icons.Outlined.FavoriteBorder,
+                containerColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f),
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                textStyle = MaterialTheme.typography.titleMedium
+            )
             Spacer(modifier = Modifier.height(8.dp))
             Text(text = description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f), textAlign = TextAlign.Center)
         }
@@ -101,18 +110,12 @@ fun PredictionBanner(
                 }
             }
             if (isOffline) {
-                Surface(
-                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(50)
-                ) {
-                    Text(
-                        text = "Hors ligne",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
-                }
+                CleaStatusBadge(
+                    text = "Hors ligne",
+                    icon = Icons.Outlined.CloudOff,
+                    containerColor = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.12f),
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                )
             }
         }
     }

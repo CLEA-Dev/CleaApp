@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.drcmind.cleaapp.domain.model.getCurrentDay
 import com.drcmind.cleaapp.domain.model.getPhaseName
+import com.drcmind.cleaapp.ui.components.CleaCountBadge
 import com.drcmind.cleaapp.ui.components.CleaLogo
 import com.drcmind.cleaapp.ui.components.SyncStatusBanner
 import com.drcmind.cleaapp.ui.home.DailyMessageCard
@@ -112,23 +113,40 @@ fun MenstrualDashboardScreen(
                     )
                 },
                 actions = {
+                    val syncBadgeCount = state.syncInfo.pendingCount + state.syncInfo.failedCount
+                    val syncBadgeFailed = state.syncInfo.failedCount > 0
                     IconButton(onClick = onNavigateToAccount) {
-                        state.user?.name?.let { name ->
-                            Surface(
-                                modifier = Modifier.size(32.dp),
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.2f)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = name.take(1).uppercase(),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onPrimary
-                                    )
-                                }
+                        CleaCountBadge(
+                            count = syncBadgeCount,
+                            description = "Profil",
+                            badgeContainerColor = if (syncBadgeFailed) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.tertiary
+                            },
+                            badgeContentColor = if (syncBadgeFailed) {
+                                MaterialTheme.colorScheme.onError
+                            } else {
+                                MaterialTheme.colorScheme.onTertiary
                             }
-                        } ?: Icon(Icons.Default.Person, contentDescription = "Profil")
+                        ) {
+                            state.user?.name?.let { name ->
+                                Surface(
+                                    modifier = Modifier.size(32.dp),
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.2f)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = name.take(1).uppercase(),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                    }
+                                }
+                            } ?: Icon(Icons.Default.Person, contentDescription = null)
+                        }
                     }
                 }
             )

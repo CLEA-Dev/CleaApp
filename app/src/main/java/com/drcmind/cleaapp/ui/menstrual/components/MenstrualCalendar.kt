@@ -35,6 +35,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -333,9 +334,10 @@ fun CalendarDayDetail(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         } else {
+            val locale = LocalConfiguration.current.locales[0]
             details.forEach { detail ->
                 Text(
-                    text = "• ${detail.replaceFirstChar { it.titlecase(Locale.getDefault()) }}",
+                    text = "• ${detail.replaceFirstChar { it.titlecase(locale) }}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )

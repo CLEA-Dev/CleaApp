@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.firstOrNull
  * Un 401 avec un jeton signifie que la session n'est plus valide : on applique
  * la même purge qu'une déconnexion explicite (jeton, identité, cookies, données
  * de santé) pour éviter qu'un autre compte retrouve l'historique du précédent.
+ * Les deux chemins émettent [unauthorized] afin que la navigation vers le Login
+ * ne dépende jamais du cycle de vie d'un écran ou d'un ViewModel.
  */
 class AuthSessionManager(
     private val authDataStore: AuthDataStore,
@@ -25,13 +27,24 @@ class AuthSessionManager(
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
 
-    /** Émis une fois quand la session expire (401 sur un appel authentifié). */
+    /** Émis à la fin de la session : déconnexion explicite ou 401. */
     val unauthorized: SharedFlow<Unit> = _unauthorized.asSharedFlow()
 
     suspend fun onUnauthorized() {
-        // Plusieurs appels peuvent échouer en parallèle : on n'émet qu'une fois.
-        if (authDataStore.authToken.firstOrNull().isNullOrBlank()) return
-        sessionPurger.purge()
+        val hadSession = !authDataStore.authToken.firstOrNull().isNullOrBlank()
+        if (hadSession) {
+            // Plusieurs appels peuvent échouer en parallèle : on ne purge qu'une fois.
+            sessionPurger.purge()
+        }
+        // Toujours prévenir l'UI. Si le logout a déjà purgé la session mais que
+        // l'événement de navigation a été manqué (recréation, ancienne pile),
+        // les 401 suivants doivent encore ramener au Login au lieu de laisser
+        // l'utilisateur sur un écran authentifié avec des erreurs "session expirée".
+        notifySessionEnded()
+    }
+
+    /** Prévient l'UI après une purge locale, sans dépendre de l'écran courant. */
+    fun notifySessionEnded() {
         _unauthorized.tryEmit(Unit)
     }
 }

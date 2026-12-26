@@ -1,9 +1,10 @@
 package com.drcmind.cleaapp.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.remember
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import androidx.navigation3.runtime.NavEntry
 import com.drcmind.cleaapp.data.remote.auth.AuthSessionManager
@@ -17,17 +18,19 @@ import org.koin.compose.koinInject
 
 @Composable
 fun AppNavigation() {
-    val backStack = remember { mutableStateListOf<AppDestination>(AppDestination.Splash) }
+    // Sauvegardé à travers les changements de configuration et la mort du
+    // processus : après une déconnexion, un redémarrage ne doit jamais rejouer
+    // Splash puis l'onboarding au lieu du Login.
+    val backStack = rememberNavBackStack(AppDestination.Splash)
     val sessionManager: AuthSessionManager = koinInject()
 
     // 401 sur un appel authentifié : retour à la connexion, sans boucle.
     LaunchedEffect(sessionManager) {
         sessionManager.unauthorized.collect {
-            backStack.clear()
-            backStack.add(AppDestination.Login)
+            backStack.replaceWithLogin()
         }
     }
-    
+
     NavDisplay(
         backStack = backStack,
     ) { destination ->
@@ -42,10 +45,7 @@ fun AppNavigation() {
             }
             is AppDestination.Onboarding -> NavEntry(destination) {
                 OnboardingScreen(
-                    onFinish = {
-                        backStack.clear()
-                        backStack.add(AppDestination.Login)
-                    }
+                    onFinish = { backStack.replaceWithLogin() }
                 )
             }
             is AppDestination.Login -> NavEntry(destination) {
@@ -62,7 +62,7 @@ fun AppNavigation() {
             is AppDestination.SignIn -> NavEntry(destination) {
                 SignInScreen(
                     onBackToLogin = {
-                        backStack.removeLast()
+                        if (backStack.isNotEmpty()) backStack.removeAt(backStack.lastIndex)
                     }
                 )
             }
@@ -75,15 +75,27 @@ fun AppNavigation() {
             }
             is AppDestination.Profile -> NavEntry(destination) {
                 ProfileScreen(
-                    onLogoutSuccess = {
-                        backStack.clear()
-                        backStack.add(AppDestination.Login)
-                    },
+                    onLogoutSuccess = { backStack.replaceWithLogin() },
                     onBack = {
-                        backStack.removeLast()
+                        if (backStack.isNotEmpty()) backStack.removeAt(backStack.lastIndex)
                     }
                 )
             }
+            else -> NavEntry(destination) {
+                LaunchedEffect(Unit) { backStack.replaceWithLogin() }
+                Text("Écran inconnu")
+            }
         }
     }
+}
+
+/**
+ * Ramène exactement sur l'écran de connexion, une seule fois : déconnexion
+ * explicite et 401 peuvent arriver en parallèle et ne doivent ni dupliquer
+ * Login dans la pile ni laisser le profil accessible avec le bouton Retour.
+ */
+internal fun MutableList<NavKey>.replaceWithLogin() {
+    if (size == 1 && first() == AppDestination.Login) return
+    clear()
+    add(AppDestination.Login)
 }
